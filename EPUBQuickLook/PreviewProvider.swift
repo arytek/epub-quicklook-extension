@@ -1,90 +1,182 @@
-//  PreviewProvider.swift
-//  EPUBQuickLook
-
 import AppKit
 import WebKit
 import QuickLookUI
-import os.log
+import EPUBPreviewCore
+import os
 
-final class PreviewProvider: NSViewController, QLPreviewingController, WKNavigationDelegate {
+// Quick Look documents this callback as main-thread-only, but its Objective-C
+// protocol has no actor annotation. The conformance preserves AppKit isolation.
+@MainActor
+final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingController, WKNavigationDelegate {
     private var webView: WKWebView!
-    private let log = OSLog(subsystem: "EPUBQuickLook", category: "Preview")
+    private let progress = NSProgressIndicator()
+    private let status = NSTextField(wrappingLabelWithString: "Preparing EPUB…")
+    private let log = Logger(subsystem: "arytek.EPUBQuickLookHost", category: "Preview")
+    private var requestID = UUID()
+    private var worker: Task<PreparedPreview, Error>?
+    private var preparation: Task<Void, Never>?
+    private var timeout: Task<Void, Never>?
+    private var preview: PreparedPreview?
+    private var navigation: WKNavigation?
+    private var completion: ((Error?) -> Void)?
 
-    // Build the view hierarchy with a WKWebView
     override func loadView() {
-        let cfg = WKWebViewConfiguration()
-        cfg.defaultWebpagePreferences.allowsContentJavaScript = true
-        cfg.websiteDataStore = .nonPersistent()
-
-        let wv = WKWebView(frame: .zero, configuration: cfg)
-        wv.navigationDelegate = self
-        wv.setValue(false, forKey: "drawsBackground")
-        self.webView = wv
-
+        let configuration = WKWebViewConfiguration()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        configuration.websiteDataStore = .nonPersistent()
+        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = self
+        webView.isHidden = true
         let root = NSView()
-        root.addSubview(wv)
-        wv.translatesAutoresizingMaskIntoConstraints = false
+        progress.style = .spinning
+        status.alignment = .center
+        status.font = .systemFont(ofSize: 16)
+        for child in [webView!, progress, status] as [NSView] {
+            root.addSubview(child)
+            child.translatesAutoresizingMaskIntoConstraints = false
+        }
         NSLayoutConstraint.activate([
-            wv.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            wv.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            wv.topAnchor.constraint(equalTo: root.topAnchor),
-            wv.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+            webView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: root.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            progress.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            progress.centerYAnchor.constraint(equalTo: root.centerYAnchor, constant: -24),
+            status.topAnchor.constraint(equalTo: progress.bottomAnchor, constant: 16),
+            status.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            status.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, multiplier: 0.85)
         ])
-        self.view = root
+        view = root
+        preferredContentSize = NSSize(width: 900, height: 1_100)
     }
 
-    // Quick Look entry point
     func preparePreviewOfFile(at url: URL, completionHandler: @escaping (Error?) -> Void) {
-        os_log("preparePreviewOfFile called for %{public}@", log: log, type: .info, url.path)
+        _ = view
+        cancelCurrent()
+        let id = requestID
+        completion = completionHandler
+        webView.isHidden = true
+        status.stringValue = "Preparing EPUB…"
+        status.isHidden = false
+        progress.isHidden = false
+        progress.startAnimation(nil)
+        log.info("Preparing EPUB at \(url.path, privacy: .private)")
 
-        // ensure the view is loaded so `webView` exists
-        _ = self.view
-
-        // show immediate feedback
-        let loading = """
-        <html><body style="font: -apple-system-body; padding:24px">
-        <p>Loading EPUB…</p>
-        </body></html>
-        """
-        webView.loadHTMLString(loading, baseURL: nil)
-
-        // stop Finder's spinner promptly
-        DispatchQueue.main.async { completionHandler(nil) }
-
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let didStart = url.startAccessingSecurityScopedResource()
-            defer { if didStart { url.stopAccessingSecurityScopedResource() } }
-
+        let task = Task.detached(priority: .userInitiated) { try EPUBParser().preparePreview(at: url) }
+        worker = task
+        timeout = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 20_000_000_000) }
+            catch { return }
+            guard let self, self.requestID == id else { return }
+            self.fail(EPUBParseError.timedOut)
+        }
+        preparation = Task { [weak self] in
             do {
-                let workDir = URL(fileURLWithPath: NSTemporaryDirectory())
-                    .appendingPathComponent("EPUBQuickLook_\(UUID().uuidString)")
-
-                let parser = EPUBParser()
-                let extracted = try parser.unpackEPUB(at: url, to: workDir)
-                let pkg = try parser.parsePackage(at: extracted)
-                let merged = try parser.buildSingleHTML(from: pkg)
-
-                let indexURL = extracted.appendingPathComponent("ql_index.html")
-                try merged.html.write(to: indexURL, atomically: true, encoding: .utf8)
-
-                DispatchQueue.main.async {
-                    self?.webView.loadFileURL(indexURL, allowingReadAccessTo: extracted)
-                    if #available(macOS 11.0, *) {
-                        self?.preferredContentSize = NSSize(width: 900, height: 1100)
-                    }
-                }
+                let prepared = try await task.value
+                guard !Task.isCancelled else { prepared.cleanup(); return }
+                // CSP blocks non-file content; this also covers image subresources.
+                guard let rules = try await WKContentRuleListStore.default().compileContentRuleList(
+                    forIdentifier: "EPUBQuickLookOffline-v2",
+                    encodedContentRuleList: """
+                    [{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}},
+                     {"trigger":{"url-filter":"^ftp://"},"action":{"type":"block"}},
+                     {"trigger":{"url-filter":"^wss?://"},"action":{"type":"block"}}]
+                    """) else { throw EPUBParseError.malformedChapter }
+                guard let self, self.requestID == id, !Task.isCancelled else { prepared.cleanup(); return }
+                self.webView.configuration.userContentController.removeAllContentRuleLists()
+                self.webView.configuration.userContentController.add(rules)
+                self.preview = prepared
+                self.navigation = self.webView.loadFileURL(prepared.indexURL, allowingReadAccessTo: prepared.workspaceURL)
+                if self.navigation == nil { self.fail(EPUBParseError.malformedChapter) }
             } catch {
-                os_log("EPUB error: %{public}@", log: self?.log ?? .default, type: .error, error.localizedDescription)
-                let html = """
-                <html><body style="font: -apple-system-body; padding:24px">
-                <h3>EPUB Quick Look Error</h3>
-                <pre>\(error.localizedDescription)</pre>
-                </body></html>
-                """
-                DispatchQueue.main.async {
-                    self?.webView.loadHTMLString(html, baseURL: nil)
-                }
+                guard let self, self.requestID == id, !Task.isCancelled else { return }
+                self.fail(error)
             }
         }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let navigation, navigation === self.navigation else { return }
+        webView.isHidden = false
+        progress.stopAnimation(nil)
+        progress.isHidden = true
+        status.isHidden = true
+        finish(nil)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard let navigation, navigation === self.navigation else { return }
+        fail(error)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard let navigation, navigation === self.navigation else { return }
+        fail(error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        fail(EPUBParseError.malformedChapter)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url, url.isFileURL,
+              url.path == preview?.indexURL.path, url.query == nil,
+              action.targetFrame?.isMainFrame == true else {
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    override func viewDidDisappear() {
+        super.viewDidDisappear()
+        cancelCurrent()
+    }
+
+    private func finish(_ error: Error?) {
+        timeout?.cancel()
+        timeout = nil
+        worker = nil
+        preparation = nil
+        let handler = completion
+        completion = nil
+        handler?(error)
+    }
+
+    private func fail(_ error: Error) {
+        log.error("EPUB preparation failed: \(error.localizedDescription, privacy: .private)")
+        worker?.cancel()
+        webView.stopLoading()
+        navigation = nil
+        webView.isHidden = true
+        progress.stopAnimation(nil)
+        progress.isHidden = true
+        status.stringValue = error.localizedDescription
+        status.isHidden = false
+        preview?.cleanup()
+        preview = nil
+        requestID = UUID()
+        preparation?.cancel()
+        finish(error)
+    }
+
+    private func cancelCurrent() {
+        requestID = UUID()
+        worker?.cancel()
+        preparation?.cancel()
+        timeout?.cancel()
+        webView?.stopLoading()
+        navigation = nil
+        preview?.cleanup()
+        preview = nil
+        finish(CancellationError())
+    }
+
+    deinit {
+        worker?.cancel()
+        preparation?.cancel()
+        timeout?.cancel()
+        preview?.cleanup()
     }
 }
