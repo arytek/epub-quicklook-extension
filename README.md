@@ -60,8 +60,9 @@ This is a reading preview. Fixed-layout fidelity, embedded fonts, multimedia, an
   ```sh
   pluginkit -m -A -D -p com.apple.quicklook.preview | rg EPUBQuickLook
   ```
-  Use `grep EPUBQuickLook` if `rg` is not installed. Multiple copies may point to an old build; keep one persistent installed app and run it again after updating.
+  Use `grep EPUBQuickLook` if `rg` is not installed. Multiple copies may point to an old build; keep one persistent installed app and run it again after updating. `pluginkit -m -v -i arytek.EPUBQuickLookHost.EPUBQuickLook` shows the selected copy’s path. A `!` prefix means debugger use; `+` means normal enabled use.
 - **Package download fails:** ZIPFoundation is public and does not require a GitHub token. Verify internet/proxy access to GitHub, then use Xcode’s **File → Packages → Resolve Package Versions**. Package versions are locked in both the Xcode workspace and `EPUBPreviewCore/Package.resolved`.
+- **Switching from an older development signature:** macOS may ask whether the local build can access the extension’s existing app data. Review and allow that prompt if you want to keep using the old container. Until it is answered, the extension can wait before its preview code starts. A paid developer account is not needed for this local build.
 - **Signing asks for a team:** use the committed local-signing settings, or the Terminal script. Developer ID export is a separate release workflow.
 - **Preview fails or stays blank:** try another DRM-free EPUB and see [Testing](docs/TESTING.md). Error and timing logs use subsystem `arytek.EPUBQuickLookHost`, category `Preview`; file paths are logged privately. Include your macOS/Xcode versions and a redistributable sample when reporting a bug.
 

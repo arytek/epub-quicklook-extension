@@ -9,6 +9,8 @@
 - Disable book scripts, external navigation, and remote resources; use a consistent offline reader stylesheet.
 - Add cancellation, a preparation deadline, native loading/error feedback, and exactly-once completion after WebKit navigation.
 - Clean temporary workspaces on failure, cancellation, and deallocation; reclaim abandoned workspaces without removing active previews.
+- Give the remotely hosted Quick Look view a usable initial size to prevent blank Finder panels.
+- Expose individual setup labels for accessibility and stable UI-test identification.
 - Set the app and extension deployment targets to macOS 12, enable universal Release builds, and default to local ad-hoc signing without a development team.
 - Update ZIPFoundation to 0.9.20 and lock the resolved version.
 - Add parser/rendering regressions, WebKit lifecycle tests, a private-corpus checker, and macOS CI.

@@ -28,7 +28,7 @@ Status: implemented on `fix/epub-preview-reliability`; validation is recorded in
 | Correct onboarding | Source installation is explicit, host guidance explains Finder usage, and a checked-in script builds/verifies the local app. |
 | Establish validation | Core regressions, native WebKit lifecycle tests, a corpus checker, and CI replace starter tests. Private books remain outside version control. |
 
-Remaining release gates are native Finder registration/preview checks, Intel execution, and runtime coverage across supported macOS versions. A successful universal build proves architecture/deployment configuration, not runtime compatibility on every older OS.
+Native Finder registration and sample preview checks are complete on this Mac. Remaining release gates include the full accessibility/interaction checklist, Intel execution, and runtime coverage across supported macOS versions. A successful universal build proves architecture/deployment configuration, not runtime compatibility on every older OS.
 
 ## Milestone 2 — Compatibility, performance, and maintenance
 

@@ -14,6 +14,16 @@ final class EPUBQuickLookHostTests: XCTestCase {
     }
 
     @MainActor
+    func testPreviewHasUsableInitialLayout() throws {
+        let provider = PreviewProvider()
+        provider.view.layoutSubtreeIfNeeded()
+        let webView = try XCTUnwrap(provider.view.subviews.compactMap { $0 as? WKWebView }.first)
+        XCTAssertGreaterThan(provider.view.bounds.width, 0)
+        XCTAssertGreaterThan(provider.view.bounds.height, 0)
+        XCTAssertEqual(webView.frame.size, provider.view.bounds.size)
+    }
+
+    @MainActor
     func testCompletionWaitsForReadableWebKitDocument() async throws {
         let book = try fixture()
         defer { try? FileManager.default.removeItem(at: book) }

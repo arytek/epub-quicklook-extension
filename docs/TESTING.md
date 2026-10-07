@@ -44,9 +44,14 @@ The checker reports chapter count, extracted text length, image references, and 
 - Supplied corpus: three ZIP EPUBs, 124 chapters total; generated text was nonempty and all rewritten local images existed. Input books remain outside the repository.
 - Debug app/extension build: passed with local signing.
 - Universal Release: app and extension contain `x86_64` and `arm64`; nested local signatures passed `codesign --verify --deep --strict`.
-- Native WebKit: five controller tests passed, including actual rendering of all three sample books and successful image decoding. The suite ran directly with Xcode’s XCTest runner while the desktop was locked.
+- Native WebKit: six controller tests passed, including nonzero initial layout and actual rendering of all three sample books and successful image decoding. The suite ran directly with Xcode’s XCTest runner.
 - Fresh package resolution: ZIPFoundation 0.9.20 fetched successfully with the package repository cache disabled.
-- Finder Space, extension registration from the final installed app, and host UI automation remain unverified because the Mac was locked during this review.
+- Finder Space: verified all three sample covers render from the locally installed app in `~/Applications`; scrolling into body text was verified using the preview scrollbar. Closing/reopening previews and switching selection were exercised.
+- Native integration uncovered a zero-sized initial view that could produce a blank Finder panel. The view now starts at 900×1100 and resizes with its host; a regression test covers that layout.
+- Registration: duplicate test-build registrations were removed for this bundle only, and `pluginkit` selected the persistent installed app. Existing app files and unrelated extensions were preserved.
+- macOS initially blocked sandbox startup because the old container belonged to the former development signing team. The user approved the system prompt; local signing then worked without a paid account.
+- Host setup screen: visually and through accessibility verified. Stable accessibility identifiers were added for the title and Finder instruction. XCTest UI automation could not initialize on this Mac (`Timed out while enabling automation mode`), so no automated UI pass is claimed.
+- VoiceOver, light-mode appearance, native footnote clicking, and the full manual release checklist remain future checks.
 - Older macOS and Intel execution have not been tested. macOS 12 is a deployment target pending the runtime matrix.
 
 

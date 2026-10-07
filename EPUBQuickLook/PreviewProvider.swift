@@ -27,7 +27,9 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         webView.isHidden = true
-        let root = NSView()
+        // Quick Look hosts this view remotely and can use its initial frame.
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 1_100))
+        root.autoresizingMask = [.width, .height]
         progress.style = .spinning
         status.alignment = .center
         status.font = .systemFont(ofSize: 16)
@@ -101,6 +103,7 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         progress.stopAnimation(nil)
         progress.isHidden = true
         status.isHidden = true
+        log.info("Preview loaded at \(webView.frame.width, privacy: .public)×\(webView.frame.height, privacy: .public)")
         finish(nil)
     }
 
