@@ -70,3 +70,13 @@ See [PERFORMANCE.md](PERFORMANCE.md) for the five-run Release baseline and repro
 | Other supported older macOS releases | Apple silicon and Intel | No runtime available in this review | Execution pending |
 
 Do not infer runtime support from deployment settings alone. Cross-version tests should record macOS build, Xcode version, architecture, corpus, and manual-check results.
+
+## Reading features validation — 8 October 2026
+
+- Core: 45 tests passed, including the supplied books. Added metadata escaping/order/fallback, EPUB 2/3 cover resolution and SVG filtering, nested EPUB 3/NCX navigation, Unicode fragments, non-spine/unsafe target removal, damaged/entity-bearing navigation fallback, and label/entry/depth limits.
+- Native WebKit: nine tests passed. The new check expands native contents, navigates to a Unicode section and back, and keeps publisher JavaScript disabled. Long metadata fits a 200-point preview without horizontal document overflow.
+- All seven generated authored EPUB archives passed the checker. Chapter text metrics remain scoped to the reading content; new header/navigation text is outside `main`.
+- Five fresh Release runs per supplied book all succeeded: median preparation approximately 101 ms, 82 ms, and 89 ms. These observations are comparable in scale to the earlier baseline, not a guarantee; anonymous raw reports remain ignored in `DerivedData`.
+- Universal Release build and nested signature verification passed. Finder displayed the metadata/SVG cover and exposed a native summary and labelled contents landmark through accessibility; its disclosure expanded through the accessibility control. Full keyboard and VoiceOver validation remain pending because automated keyboard input returned focus to Finder. Later automated interaction attempts returned `noWindowsAvailable` for the remote Quick Look window and showed an empty panel despite successful controller load logs; a manual Finder smoke check of the final install remains pending.
+
+The [EPUB specification](https://www.w3.org/TR/epub-33/) informs metadata, navigation, and cover declarations. Only contained chapter targets are linked in the generated outline; book scripts, styles, and remote resources stay restricted.

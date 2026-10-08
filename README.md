@@ -1,8 +1,14 @@
 # EPUB Quick Look
 
-Preview `.epub` books directly in Finder with **Space**. The extension presents chapters in reading order, resolves local images, supports internal footnotes, and uses a consistent layout that follows your Mac’s light or dark appearance.
+Preview `.epub` books directly in Finder with **Space**. The extension shows the book’s title, authors, language, and declared cover, with a collapsible table of contents. Chapters remain in reading order, local images and internal footnotes work offline, and the layout follows your Mac’s light or dark appearance.
 
 ![Preview](docs/screenshot.png)
+
+## Reading a preview
+
+Expand **Contents** to jump to a chapter or section. EPUB 3 navigation and EPUB 2 NCX outlines retain their nesting; books without a usable outline use chapter headings or numbered chapters. **Start reading** skips the header, and **Back to contents** at the end returns to navigation.
+
+The header uses OPF title/creator/language metadata and EPUB 3 `cover-image` or EPUB 2 `meta name="cover"` image declarations. Missing titles display “Untitled book”; missing covers and optional damaged outlines do not prevent reading. Navigation only targets chapters included in the preview. Publisher JavaScript remains disabled.
 
 ## Requirements
 

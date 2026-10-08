@@ -191,13 +191,17 @@ public struct EPUBParser: Sendable {
     private func parseOPF(_ url: URL, resolver: ResourceResolver, budget: PreviewBudget) throws -> EPUBPackage {
         let document = try metadataDocument(at: url, budget: budget)
         guard document.rootElement()?.localName == "package" else { throw EPUBParseError.malformedPackage }
-        var manifest: [String: (href: String, media: String)] = [:]
+        var manifest: [String: ManifestItem] = [:]
+        var orderedItems: [ManifestItem] = []
         let items = try document.nodes(forXPath: "/*[local-name()='package']/*[local-name()='manifest']/*[local-name()='item']")
         for case let item as XMLElement in items {
             guard let id = item.attribute(forName: "id")?.stringValue, !id.isEmpty,
                   let href = item.attribute(forName: "href")?.stringValue, !href.isEmpty,
                   manifest[id] == nil else { throw EPUBParseError.malformedPackage }
-            manifest[id] = (href, item.attribute(forName: "media-type")?.stringValue ?? "")
+            let value = ManifestItem(id: id, href: href, media: item.attribute(forName: "media-type")?.stringValue ?? "",
+                properties: Set((item.attribute(forName: "properties")?.stringValue ?? "").split(whereSeparator: { $0.isWhitespace }).map(String.init)))
+            manifest[id] = value
+            orderedItems.append(value)
         }
         let nodes = try document.nodes(forXPath: "/*[local-name()='package']/*[local-name()='spine']/*[local-name()='itemref']")
         var chapters: [EPUBChapter] = []
@@ -212,7 +216,11 @@ public struct EPUBParser: Sendable {
             }
         }
         guard !chapters.isEmpty, chapters.count <= limits.maximumEntries else { throw EPUBParseError.malformedPackage }
-        return EPUBPackage(extractionRoot: resolver.root, packageDocumentURL: url, chapters: chapters)
+        var package = EPUBPackage(extractionRoot: resolver.root, packageDocumentURL: url, chapters: chapters)
+        package.metadata = try BookInformation.metadata(document, items: orderedItems, source: url, resolver: resolver)
+        let ncxID = try document.nodes(forXPath: "/*[local-name()='package']/*[local-name()='spine']/@toc").first?.stringValue
+        package.navigation = try BookInformation.navigation(items: orderedItems, ncxID: ncxID, source: url, resolver: resolver, budget: budget)
+        return package
     }
 
     private func metadataDocument(at url: URL, budget: PreviewBudget) throws -> XMLDocument {

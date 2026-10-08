@@ -53,7 +53,9 @@ Acceptance: a documented OS/architecture matrix, reproducible performance baseli
 
 ## Milestone 3 — Reading features
 
-Priority: medium; implement one feature at a time with a usability check.
+Status: metadata/cover and contents navigation implemented locally on 8 October 2026; remaining features are pending. Priority: medium; continue one feature at a time with a usability check.
+
+The reading header parses OPF title/creator/language and declared EPUB 2/3 cover images. A native HTML disclosure contains nested EPUB 3 nav or EPUB 2 NCX entries remapped into the combined document. Invalid/non-spine targets are omitted; absent or unusable outlines fall back to chapter headings. Optional navigation is limited to 1 MiB, 1,000 entries, and 32 levels; labels are capped at 1,024 characters. Covers use the existing contained image/SVG sanitizer. JavaScript remains disabled. Guide-only cover pages, publisher styles, full keyboard/VoiceOver testing, and older-runtime checks remain outside this completed slice. See [Testing](TESTING.md).
 
 | Feature | Benefit | Scope and prerequisites | Suggested effort |
 | --- | --- | --- | --- |

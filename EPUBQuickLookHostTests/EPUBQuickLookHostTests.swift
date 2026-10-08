@@ -44,7 +44,7 @@ final class EPUBQuickLookHostTests: XCTestCase {
         XCTAssertTrue(content?.contains("Readable fixture") == true)
         let scriptRan = try await webView.evaluateJavaScript("document.body.dataset.executed || 'no'") as? String
         XCTAssertEqual(scriptRan, "no")
-        let anchors = try await webView.evaluateJavaScript("Array.from(document.querySelectorAll('a')).map(a => a.getAttribute('href'))") as? [String]
+        let anchors = try await webView.evaluateJavaScript("Array.from(document.querySelectorAll('main a')).map(a => a.getAttribute('href'))") as? [String]
         XCTAssertEqual(anchors, ["#ch0-a0"])
         let previewURL = try XCTUnwrap(webView.url)
         provider.viewDidDisappear()
@@ -171,7 +171,7 @@ final class EPUBQuickLookHostTests: XCTestCase {
             if book.lastPathComponent == "epub2-nested.epub" {
                 // Exercise actual fragment navigation, not just the serialized href.
                 let previousURL = webView.url
-                _ = try await webView.evaluateJavaScript("document.querySelector('a').click()")
+                _ = try await webView.evaluateJavaScript("document.querySelector('main a').click()")
                 let destination = expectation(description: "Footnote target navigated")
                 Task { @MainActor in
                     for _ in 0..<100 {
@@ -247,6 +247,48 @@ final class EPUBQuickLookHostTests: XCTestCase {
         await fulfillment(of: [unblocked], timeout: 15)
         XCTAssertTrue(server.paths.contains("/blocked.png"))
         XCTAssertTrue(server.paths.contains("/blocked.css"))
+    }
+
+    @MainActor
+    func testMetadataAndContentsNavigateWithPublisherScriptsDisabled() async throws {
+        let book = try fixture()
+        defer { try? FileManager.default.removeItem(at: book) }
+        let opf = "<package><metadata xmlns:dc='http://purl.org/dc/elements/1.1/'><dc:title>Navigation fixture</dc:title><dc:creator>Test author with a long unbroken name ABCDEFGHIJKLMNOPQRSTUVWXYZ</dc:creator></metadata><manifest><item id='one' href='one.xhtml' media-type='application/xhtml+xml'/><item id='two' href='two.xhtml' media-type='application/xhtml+xml'/><item id='nav' href='nav.xhtml' media-type='application/xhtml+xml' properties='nav'/></manifest><spine><itemref idref='one'/><itemref idref='two'/></spine></package>"
+        try opf.write(to: book.appendingPathComponent("book.opf"), atomically: true, encoding: .utf8)
+        try "<html><body><h1>Second chapter</h1><p id='café'>Target</p></body></html>".write(to: book.appendingPathComponent("two.xhtml"), atomically: true, encoding: .utf8)
+        try "<html xmlns:epub='http://www.idpf.org/2007/ops'><nav epub:type='toc'><ol><li><a href='two.xhtml#caf%C3%A9'>Second chapter target</a></li></ol></nav></html>".write(to: book.appendingPathComponent("nav.xhtml"), atomically: true, encoding: .utf8)
+        let provider = PreviewProvider()
+        defer { provider.viewDidDisappear() }
+        let ready = expectation(description: "Contents preview loaded")
+        provider.preparePreviewOfFile(at: book) { error in XCTAssertNil(error); ready.fulfill() }
+        await fulfillment(of: [ready], timeout: 15)
+        let web = try XCTUnwrap(provider.view.subviews.compactMap { $0 as? WKWebView }.first)
+        XCTAssertFalse(web.configuration.defaultWebpagePreferences.allowsContentJavaScript)
+        let title = try await web.evaluateJavaScript("document.querySelector('.book-header h1').innerText") as? String
+        XCTAssertEqual(title, "Navigation fixture")
+        provider.view.frame = NSRect(x: 0, y: 0, width: 200, height: 1_100)
+        provider.view.layoutSubtreeIfNeeded()
+        let fits = try await web.evaluateJavaScript("document.documentElement.scrollWidth <= document.documentElement.clientWidth") as? Bool
+        XCTAssertEqual(fits, true)
+        let closed = try await web.evaluateJavaScript("document.querySelector('#book-contents').open") as? Bool
+        XCTAssertEqual(closed, false)
+        _ = try await web.evaluateJavaScript("document.querySelector('#book-contents summary').click()")
+        let opened = try await web.evaluateJavaScript("document.querySelector('#book-contents').open") as? Bool
+        XCTAssertEqual(opened, true)
+        let index = try XCTUnwrap(web.url)
+        _ = try await web.evaluateJavaScript("document.querySelector('#book-contents a').click()")
+        for _ in 0..<20 {
+            if web.url?.fragment == "ch1-a0" { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(web.url?.path, index.path)
+        XCTAssertEqual(web.url?.fragment, "ch1-a0")
+        _ = try await web.evaluateJavaScript("document.querySelector('footer a').click()")
+        for _ in 0..<20 {
+            if web.url?.fragment == "book-contents" { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(web.url?.fragment, "book-contents")
     }
 
 }

@@ -86,12 +86,12 @@ final class EPUBPreviewCoreTests: XCTestCase {
         let html = try rendered()
         let ids = try nodes(html, "//*[@id]/@id").compactMap(\.stringValue)
         XCTAssertEqual(Set(ids).count, ids.count)
-        XCTAssertEqual(try nodes(html, "//*[local-name()='a']/@href").compactMap(\.stringValue), ["#ch1-a0", "#ch0-a0", "#ch0"])
+        XCTAssertEqual(try nodes(html, "//*[local-name()='main']//*[local-name()='a']/@href").compactMap(\.stringValue), ["#ch1-a0", "#ch0-a0", "#ch0"])
     }
 
     func testPercentEncodedUnicodeAndLiteralPercentFootnotes() throws {
         try makeBook([("Text/one.xhtml", "<p id='café'>Unicode target</p><p id='note%20'>Percent target</p><a href='#caf%C3%A9'>Unicode</a><a href='#note%2520'>Percent</a>")])
-        XCTAssertEqual(try nodes(rendered(), "//*[local-name()='a']/@href").compactMap(\.stringValue), ["#ch0-a0", "#ch0-a1"])
+        XCTAssertEqual(try nodes(rendered(), "//*[local-name()='main']//*[local-name()='a']/@href").compactMap(\.stringValue), ["#ch0-a0", "#ch0-a1"])
     }
 
     func testMalformedClosingBodyDoesNotCrash() throws {
@@ -113,7 +113,7 @@ final class EPUBPreviewCoreTests: XCTestCase {
         XCTAssertTrue(html.contains("Safe text"))
         XCTAssertTrue(try nodes(html, "//*[local-name()='script' or local-name()='iframe']").isEmpty)
         XCTAssertTrue(try nodes(html, "//*[@onclick or @onerror or @style]").isEmpty)
-        XCTAssertTrue(try nodes(html, "//*[local-name()='a']/@href").isEmpty)
+        XCTAssertTrue(try nodes(html, "//*[local-name()='main']//*[local-name()='a']/@href").isEmpty)
         XCTAssertTrue(try nodes(html, "//*[local-name()='img']/@src").isEmpty)
         XCTAssertTrue(html.contains("script-src 'none'"))
         XCTAssertTrue(html.contains("connect-src 'none'"))
@@ -362,7 +362,7 @@ final class EPUBPreviewCoreTests: XCTestCase {
                 let content = try nodes(html, "//*[local-name()='main']").first?.stringValue ?? ""
                 XCTAssertEqual(preview.chapterCount, entry.chapters, entry.name)
                 for expected in entry.text { XCTAssertTrue(content.contains(expected), "\(entry.name): \(expected)") }
-                XCTAssertEqual(try nodes(html, "//*[local-name()='img']").count, entry.images, entry.name)
+                XCTAssertEqual(try nodes(html, "//*[local-name()='main']//*[local-name()='img']").count, entry.images, entry.name)
                 let references = try nodes(html, "//*[local-name()='a']/@href").compactMap(\.stringValue)
                 let ids = Set(try nodes(html, "//*[@id]/@id").compactMap(\.stringValue))
                 for reference in references { XCTAssertTrue(ids.contains(String(reference.dropFirst())), entry.name) }
@@ -463,6 +463,95 @@ final class EPUBPreviewCoreTests: XCTestCase {
     func testDeepMarkupIsBounded() throws {
         try makeBook([("Text/one.xhtml", String(repeating: "<div>", count: 260) + "Deep fixture" + String(repeating: "</div>", count: 260))])
         XCTAssertThrowsError(try prepared())
+    }
+
+    private func addPackageInformation(_ metadata: String = "", items: String = "", spineAttributes: String = "") throws {
+        let url = book.appendingPathComponent("OPS/book.opf")
+        var opf = try String(contentsOf: url, encoding: .utf8)
+        opf = opf.replacingOccurrences(of: "<manifest>", with: "<metadata xmlns:dc='http://purl.org/dc/elements/1.1/'>\(metadata)</metadata><manifest>\(items)")
+        opf = opf.replacingOccurrences(of: "<spine>", with: "<spine \(spineAttributes)>")
+        try opf.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    func testBookMetadataEscapingOrderingAndFallback() throws {
+        try makeBook()
+        try addPackageInformation("<dc:title> A &amp; B &lt;script&gt; </dc:title><dc:title>Subtitle</dc:title><dc:creator>First</dc:creator><dc:creator>Second</dc:creator><dc:language>ar</dc:language><dc:language>en</dc:language>")
+        let package = try EPUBParser().parsePackage(at: book)
+        XCTAssertEqual(package.metadata.title, "A & B <script>")
+        XCTAssertEqual(package.metadata.creators, ["First", "Second"])
+        XCTAssertEqual(package.metadata.languages, ["ar", "en"])
+        let html = try rendered()
+        XCTAssertEqual(try nodes(html, "//header//h1").first?.stringValue, "A & B <script>")
+        XCTAssertTrue(try nodes(html, "//script").isEmpty)
+        try makeBook()
+        XCTAssertEqual(try nodes(rendered(), "//header//h1").first?.stringValue, "Untitled book")
+    }
+
+    func testEPUBCoverConventionsAndSafeFallback() throws {
+        let fixtures = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
+        let pixel = try Data(contentsOf: fixtures.appendingPathComponent("image-only/pixel.png"))
+        for modern in [false, true] {
+            try makeBook()
+            try pixel.write(to: book.appendingPathComponent("OPS/cover.png"))
+            try addPackageInformation("<meta name='cover' content='legacy'/>", items:
+                "<item id='legacy' href='cover.png' media-type='image/png'/><item id='modern' href='cover.svg' media-type='image/svg+xml' properties='other cover-image' />")
+            if modern { try write("OPS/cover.svg", "<svg xmlns='http://www.w3.org/2000/svg'><script>bad()</script><text>Safe cover</text></svg>") }
+            let html = try rendered()
+            let src = try XCTUnwrap(nodes(html, "//header//img/@src").first?.stringValue)
+            XCTAssertEqual(src.hasPrefix("data:image/svg+xml;base64,"), modern)
+            if modern {
+                let svg = try XCTUnwrap(Data(base64Encoded: String(src.split(separator: ",").last!)))
+                XCTAssertFalse(String(decoding: svg, as: UTF8.self).contains("script"))
+            }
+        }
+        try makeBook()
+        try addPackageInformation(items: "<item id='outside' href='../../outside.png' media-type='image/png' properties='cover-image'/><item id='remote' href='https://example.invalid/cover.png' media-type='image/png' properties='cover-image'/>")
+        XCTAssertTrue(try nodes(rendered(), "//header//img").isEmpty)
+    }
+
+    func testEPUB3ContentsHierarchyUnicodeAndContainment() throws {
+        try makeBook([("Text/one.xhtml", "<h1>One</h1>"), ("Text/two.xhtml", "<h1 id='café'>Two</h1>")])
+        try addPackageInformation(items: "<item id='nav' href='nav.xhtml' media-type='application/xhtml+xml' properties='other nav'/>")
+        try write("OPS/nav.xhtml", "<html xmlns:ops='http://www.idpf.org/2007/ops'><body><nav ops:type='landmarks'><ol><li><a href='Text/one.xhtml'>Wrong outline</a></li></ol></nav><nav ops:type='toc'><ol><li><span>Part &amp; One</span><ol><li><a href='Text/two.xhtml#caf%C3%A9'>Unicode <em>chapter</em><script>bad()</script></a></li></ol></li><li><a href='https://example.invalid/'>Remote</a></li><li><a href='../../outside.xhtml'>Outside</a></li><li><a href='nav.xhtml'>Not in spine</a></li><li><a href='Text/one.xhtml#missing'>Missing target</a></li></ol></nav></body></html>")
+        let html = try rendered()
+        XCTAssertEqual(try nodes(html, "//nav[@aria-label='Table of contents']//a/@href").compactMap(\.stringValue), ["#ch1-a0"])
+        XCTAssertEqual(try nodes(html, "//nav[@aria-label='Table of contents']//a").first?.stringValue, "Unicode chapter")
+        XCTAssertEqual(try nodes(html, "//nav[@aria-label='Table of contents']/ol/li/span").first?.stringValue, "Part & One")
+        XCTAssertFalse(html.contains("bad()"))
+        XCTAssertFalse(html.contains("Wrong outline"))
+    }
+
+    func testNCXContentsAndDamagedNavFallback() throws {
+        try makeBook([("Text/one.xhtml", "<h1>One</h1>"), ("Text/two.xhtml", "<p id='note'>Two</p>")])
+        try addPackageInformation(items: "<item id='nav' href='broken.xhtml' media-type='application/xhtml+xml' properties='nav'/><item id='ncx' href='toc.ncx' media-type='application/x-dtbncx+xml'/>", spineAttributes: "toc='ncx'")
+        try write("OPS/broken.xhtml", "broken optional navigation")
+        try write("OPS/toc.ncx", "<ncx><navMap><navPoint><navLabel><text>First</text></navLabel><content src='Text/one.xhtml'/><navPoint><navLabel><text>Second</text></navLabel><content src='Text/two.xhtml#note'/></navPoint></navPoint></navMap></ncx>")
+        XCTAssertEqual(try nodes(rendered(), "//nav[@aria-label='Table of contents']//a/@href").compactMap(\.stringValue), ["#ch0", "#ch1-a0"])
+        try write("OPS/toc.ncx", "<!DOCTYPE ncx [<!ENTITY secret SYSTEM 'file:///etc/passwd'>]><ncx><navMap>&secret;</navMap></ncx>")
+        XCTAssertEqual(try nodes(rendered(), "//nav[@aria-label='Table of contents']//a").compactMap(\.stringValue), ["One", "Chapter 2"])
+    }
+
+    func testContentsPrefersEPUB3OverNCX() throws {
+        let fixtures = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
+        try makeBook()
+        try addPackageInformation(items: "<item id='nav' href='nav.xhtml' media-type='application/xhtml+xml' properties='nav'/><item id='ncx' href='toc.ncx' media-type='application/x-dtbncx+xml'/>", spineAttributes: "toc='ncx'")
+        let nav = try String(contentsOf: fixtures.appendingPathComponent("epub3-rtl-svg/OPS/nav.xhtml"), encoding: .utf8).replacingOccurrences(of: "Text/chapter.xhtml", with: "Text/one.xhtml")
+        try write("OPS/nav.xhtml", nav)
+        try write("OPS/toc.ncx", "<ncx><navMap><navPoint><navLabel><text>Legacy</text></navLabel><content src='Text/one.xhtml'/></navPoint></navMap></ncx>")
+        XCTAssertEqual(try nodes(rendered(), "//nav[@aria-label='Table of contents']//a").compactMap(\.stringValue), ["Chapter"])
+    }
+
+    func testOptionalInformationHasEntryDepthAndLabelBounds() throws {
+        try makeBook()
+        try addPackageInformation("<dc:title>\(String(repeating: "T", count: 2_048))</dc:title>", items: "<item id='nav' href='nav.xhtml' media-type='application/xhtml+xml' properties='nav'/>")
+        let repeated = String(repeating: "<li><a href='Text/one.xhtml'>Chapter</a></li>", count: 1_050)
+        try write("OPS/nav.xhtml", "<html xmlns:epub='http://www.idpf.org/2007/ops'><nav epub:type='toc'><ol>\(repeated)</ol></nav></html>")
+        let package = try EPUBParser().parsePackage(at: book)
+        XCTAssertEqual(package.metadata.title?.count, 1_024)
+        XCTAssertEqual(package.navigation.count, 1_000)
+        let deep = String(repeating: "<li><span>Part</span><ol>", count: 40) + "<li><a href='Text/one.xhtml'>Deep</a></li>" + String(repeating: "</ol></li>", count: 40)
+        try write("OPS/nav.xhtml", "<html xmlns:epub='http://www.idpf.org/2007/ops'><nav epub:type='toc'><ol>\(deep)</ol></nav></html>")
+        XCTAssertEqual(try nodes(rendered(), "//nav[@aria-label='Table of contents']//a/@href").compactMap(\.stringValue), ["#ch0"])
     }
 
 }

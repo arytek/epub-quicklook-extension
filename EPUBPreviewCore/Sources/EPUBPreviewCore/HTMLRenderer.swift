@@ -5,6 +5,7 @@ enum HTMLRenderer {
         let source: URL
         let body: XMLElement
         let sectionID: String
+        let title: String
     }
 
     static func render(_ package: EPUBPackage, budget: PreviewBudget) throws -> String {
@@ -46,7 +47,11 @@ enum HTMLRenderer {
                 let section = "ch\(index)"
                 if anchors[source.path] == nil { anchors[source.path] = section }
                 var ordinal = 0
+                var heading: String?
                 try visit(body, budget: budget) { element in
+                    if heading == nil, ["h1", "h2"].contains(element.localName?.lowercased() ?? "") {
+                        heading = BookInformation.label(element.stringValue).map { String($0.prefix(160)) }
+                    }
                     let identifiers = [element.attribute(forName: "id")?.stringValue,
                                        element.attribute(forName: "name")?.stringValue].compactMap { $0 }
                     guard !identifiers.isEmpty else { return }
@@ -59,7 +64,7 @@ enum HTMLRenderer {
                     element.removeAttribute(forName: "name")
                     element.addAttribute(XMLNode.attribute(withName: "id", stringValue: id) as! XMLNode)
                 }
-                return ChapterDocument(source: source, body: body, sectionID: section)
+                return ChapterDocument(source: source, body: body, sectionID: section, title: heading ?? "Chapter \(index + 1)")
             })
         }
 
@@ -87,16 +92,58 @@ enum HTMLRenderer {
             }
             sections.append(section)
         }
+        let information = try bookHeader(package, images: images, budget: budget)
+        var entryCount = 0
+        var outline = try contents(package.navigation, anchors: anchors, budget: budget, depth: 0, count: &entryCount)
+        if outline.isEmpty {
+            outline = documents.map { "<li><a href=\"#\($0.sectionID)\" dir=\"auto\">\(escape($0.title))</a></li>" }.joined()
+        }
+        let navigation = "<details id=\"book-contents\"><summary>Contents</summary><nav aria-label=\"Table of contents\"><ol>\(outline)</ol></nav></details>"
         let html = """
         <!DOCTYPE html>
         <html><head><meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; connect-src 'none'; img-src file: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'"/>
-        <style>\(readerCSS)</style></head><body><main id="content">\(sections.joined(separator: "\n"))</main></body></html>
+        <style>\(readerCSS)</style></head><body>\(information)\(navigation)<main id="content" tabindex="-1">\(sections.joined(separator: "\n"))</main><footer><a href="#book-contents">Back to contents</a></footer></body></html>
         """
         guard html.utf8.count <= budget.limits.maximumHTMLBytes else { throw EPUBParseError.tooLarge }
         try budget.check()
         return html
+    }
+
+    private static func bookHeader(_ package: EPUBPackage, images: ImageResources, budget: PreviewBudget) throws -> String {
+        try budget.check()
+        let metadata = package.metadata
+        let title = escape(metadata.title ?? "Untitled book")
+        var cover = ""
+        if let url = metadata.coverURL, let reference = try images.reference(url.absoluteString, source: package.packageDocumentURL, embedRaster: false, absoluteCover: url) {
+            cover = "<img class=\"book-cover\" src=\"\(escape(reference))\" alt=\"Cover\"/>"
+        }
+        let authors = metadata.creators.isEmpty ? "" : "<p class=\"book-authors\" dir=\"auto\">\(escape(metadata.creators.joined(separator: "; ")))</p>"
+        let languages = metadata.languages.isEmpty ? "" : "<p class=\"book-languages\">Language: <bdi>\(escape(metadata.languages.joined(separator: ", ")))</bdi></p>"
+        return "<header class=\"book-header\">\(cover)<div><h1 dir=\"auto\">\(title)</h1>\(authors)\(languages)<a href=\"#content\">Start reading</a></div></header>"
+    }
+
+    private static func contents(_ entries: [EPUBNavigationEntry], anchors: [String: String], budget: PreviewBudget,
+                                 depth: Int, count: inout Int) throws -> String {
+        try budget.check()
+        guard depth < 32 else { return "" }
+        var result = ""
+        for entry in entries {
+            try budget.check()
+            guard count < 1_000 else { break }
+            count += 1
+            let nested = try contents(entry.children, anchors: anchors, budget: budget, depth: depth + 1, count: &count)
+            let target = entry.targetURL.flatMap { url -> String? in
+                let fragment = url.fragment?.removingPercentEncoding ?? url.fragment
+                return anchors[url.path + ((fragment?.isEmpty == false) ? "#" + fragment! : "")]
+            }
+            guard target != nil || !nested.isEmpty else { continue }
+            let title = escape(entry.title)
+            let label = target.map { "<a href=\"#\($0)\" dir=\"auto\">\(title)</a>" } ?? "<span dir=\"auto\">\(title)</span>"
+            result += "<li>\(label)\(nested.isEmpty ? "" : "<ol>" + nested + "</ol>")</li>"
+        }
+        return result
     }
 
     private static func chapterDocument(_ data: Data) throws -> XMLDocument {
@@ -201,7 +248,7 @@ enum HTMLRenderer {
             self.budget = budget
         }
 
-        func reference(_ reference: String, source: URL, embedRaster: Bool) throws -> String? {
+        func reference(_ reference: String, source: URL, embedRaster: Bool, absoluteCover: URL? = nil) throws -> String? {
             try budget.check()
             let lower = reference.lowercased()
             if lower.hasPrefix("data:") {
@@ -211,7 +258,7 @@ enum HTMLRenderer {
                 if embedRaster { try charge(reference.utf8.count) }
                 return reference
             }
-            guard let url = try? resolver.resolve(reference, relativeTo: source),
+            guard let url = try? (absoluteCover.map { try resolver.contained($0) } ?? resolver.resolve(reference, relativeTo: source)),
                   let mime = Self.mimeTypes[url.pathExtension.lowercased()],
                   (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return nil }
             if mime == "image/svg+xml" {
@@ -306,7 +353,20 @@ enum HTMLRenderer {
     private static let readerCSS = """
     :root { color-scheme: light dark; }
     body { margin: 0; padding: 24px; font: 17px/1.65 -apple-system, BlinkMacSystemFont, sans-serif; overflow-wrap: break-word; }
-    #content { max-width: 48rem; margin-inline: auto; }
+    #content, .book-header, #book-contents, footer { max-width: 48rem; margin-inline: auto; }
+    .book-header { display: flex; gap: 1.25rem; align-items: flex-start; margin-block-end: 1.5rem; }
+    .book-header > div { min-width: 0; flex: 1; }
+    .book-header h1 { font-size: 1.65rem; margin-block: 0 0.5rem; }
+    .book-header p { margin-block: 0.35rem; }
+    .book-cover { width: 6rem; max-height: 9rem; object-fit: contain; flex-shrink: 0; }
+    .book-languages { font-size: 0.85rem; }
+    #book-contents { border-block: 1px solid #888; padding-block: 0.75rem; margin-block-end: 2rem; }
+    summary { cursor: pointer; font-weight: 600; }
+    nav ol { padding-inline-start: 1.5rem; }
+    nav li { margin-block: 0.4rem; }
+    a:focus, summary:focus { outline: 2px solid LinkText; outline-offset: 3px; }
+    footer { margin-block: 2rem; }
+    @media (max-width: 400px) { .book-header { gap: 0.75rem; } .book-cover { width: 4rem; } }
     .chapter { margin-block: 2.5rem; }
     .chapter:first-child { margin-block-start: 0; }
     img, svg { max-width: 100%; height: auto; }

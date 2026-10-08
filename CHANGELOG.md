@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a compact metadata/cover header and nested EPUB 3/EPUB 2 contents navigation, with safe chapter-heading fallback and no publisher JavaScript.
+- Keep optional navigation bounded and tolerate missing, damaged, or unsafe optional assets; wrap long metadata in narrow Finder panes.
+
 - Preserve encoded Unicode/literal-percent footnotes, inherited chapter language/direction, and reject encoded NUL paths before URL normalization.
 - Sanitize referenced SVG images, preserve local paint/use references, embed safe local images, and bound recursive/repeated embedding without modifying sources.
 - Reduce temporary rendering allocations and replace repeated text decoding with an encoding-aware XML entity scan.

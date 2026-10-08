@@ -44,6 +44,8 @@ public struct EPUBPackage: Sendable {
     public let extractionRoot: URL
     public let packageDocumentURL: URL
     public let chapters: [EPUBChapter]
+    public var metadata = EPUBMetadata()
+    public var navigation: [EPUBNavigationEntry] = []
     public var spineURLs: [URL] { chapters.map(\.url) }
     public var rootFolder: URL { packageDocumentURL.deletingLastPathComponent() }
 }
