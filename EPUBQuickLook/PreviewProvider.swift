@@ -4,18 +4,17 @@ import QuickLookUI
 import EPUBPreviewCore
 import os
 
+@MainActor
+private final class PreviewWebView: WKWebView {
+    // Let an explicit click act on content while the preview is activating.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 // Quick Look documents this callback as main-thread-only, but its Objective-C
 // protocol has no actor annotation. The conformance preserves AppKit isolation.
 @MainActor
-final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingController, WKNavigationDelegate, NSSearchFieldDelegate {
+final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingController, WKNavigationDelegate {
     private var webView: WKWebView!
-    private let searchField = NSSearchField()
-    private let previousMatch = NSButton()
-    private let nextMatch = NSButton()
-    private let searchStatus = NSTextField(labelWithString: "")
-    private var searchDelay: Task<Void, Never>?
-    private var searchRevision = UUID()
-    private var searchReady = false
     private let progress = NSProgressIndicator()
     private let status = NSTextField(wrappingLabelWithString: "Preparing EPUB…")
     private let log = Logger(subsystem: "arytek.EPUBQuickLookHost", category: "Preview")
@@ -32,15 +31,12 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         let configuration = WKWebViewConfiguration()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.websiteDataStore = .nonPersistent()
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView = PreviewWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         webView.isHidden = true
         // Quick Look hosts this view remotely and can use its initial frame.
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 1_100))
         root.autoresizingMask = [.width, .height]
-        let searchToolbar = makeSearchToolbar()
-        root.addSubview(searchToolbar)
-        searchToolbar.translatesAutoresizingMaskIntoConstraints = false
         progress.style = .spinning
         status.alignment = .center
         status.font = .systemFont(ofSize: 16)
@@ -51,10 +47,7 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         NSLayoutConstraint.activate([
             webView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            searchToolbar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
-            searchToolbar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
-            searchToolbar.topAnchor.constraint(equalTo: root.topAnchor, constant: 8),
-            webView.topAnchor.constraint(equalTo: searchToolbar.bottomAnchor, constant: 8),
+            webView.topAnchor.constraint(equalTo: root.topAnchor),
             webView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             progress.centerXAnchor.constraint(equalTo: root.centerXAnchor),
             progress.centerYAnchor.constraint(equalTo: root.centerYAnchor, constant: -24),
@@ -116,8 +109,6 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let navigation, navigation === self.navigation else { return }
         webView.isHidden = false
-        searchReady = true
-        searchField.isEnabled = true
         progress.stopAnimation(nil)
         progress.isHidden = true
         status.isHidden = true
@@ -156,134 +147,6 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         cancelCurrent()
     }
 
-    private func makeSearchToolbar() -> NSStackView {
-        searchField.placeholderString = "Search book"
-        searchField.identifier = NSUserInterfaceItemIdentifier("preview-search-field")
-        searchField.setAccessibilityLabel("Search book")
-        searchField.delegate = self
-        searchField.target = self
-        searchField.action = #selector(submitSearch(_:))
-        searchField.sendsWholeSearchString = true
-        searchField.isEnabled = false
-        searchField.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        for (button, symbol, label, action) in [
-            (previousMatch, "chevron.up", "Previous match", #selector(findPrevious(_:))),
-            (nextMatch, "chevron.down", "Next match", #selector(findNext(_:)))
-        ] {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
-            button.bezelStyle = .rounded
-            button.imagePosition = .imageOnly
-            button.toolTip = label
-            button.setAccessibilityLabel(label)
-            button.target = self
-            button.action = action
-            button.isEnabled = false
-            button.widthAnchor.constraint(equalToConstant: 28).isActive = true
-        }
-        previousMatch.identifier = NSUserInterfaceItemIdentifier("preview-search-previous")
-        nextMatch.identifier = NSUserInterfaceItemIdentifier("preview-search-next")
-        searchStatus.identifier = NSUserInterfaceItemIdentifier("preview-search-status")
-        searchStatus.font = .systemFont(ofSize: 11)
-        searchStatus.setAccessibilityLabel("Search status")
-        let row = NSStackView(views: [searchField, previousMatch, nextMatch])
-        row.spacing = 4
-        row.distribution = .fill
-        let toolbar = NSStackView(views: [row, searchStatus])
-        toolbar.orientation = .vertical
-        toolbar.alignment = .leading
-        toolbar.spacing = 4
-        toolbar.setAccessibilityLabel("Search in book")
-        row.widthAnchor.constraint(equalTo: toolbar.widthAnchor).isActive = true
-        searchStatus.widthAnchor.constraint(equalTo: toolbar.widthAnchor).isActive = true
-        return toolbar
-    }
-
-    func controlTextDidChange(_ notification: Notification) {
-        guard notification.object as? NSSearchField === searchField else { return }
-        searchDelay?.cancel()
-        searchRevision = UUID()
-        previousMatch.isEnabled = false
-        nextMatch.isEnabled = false
-        guard validateSearch() else { return }
-        searchStatus.stringValue = "Searching…"
-        let revision = searchRevision
-        searchDelay = Task { [weak self] in
-            do { try await Task.sleep(nanoseconds: 200_000_000) }
-            catch { return }
-            guard let self, self.searchRevision == revision else { return }
-            self.search(backwards: false)
-        }
-    }
-
-    @objc private func submitSearch(_ sender: Any?) {
-        search(backwards: view.window?.currentEvent?.modifierFlags.contains(.shift) == true)
-    }
-
-    @objc private func findPrevious(_ sender: Any?) { search(backwards: true) }
-    @objc private func findNext(_ sender: Any?) { search(backwards: false) }
-
-    private func validateSearch() -> Bool {
-        guard searchReady else { return false }
-        let query = searchField.stringValue
-        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            searchStatus.stringValue = ""
-            clearSearchSelection()
-            return false
-        }
-        guard query.count <= 512 else {
-            searchStatus.stringValue = "Use up to 512 characters"
-            clearSearchSelection()
-            return false
-        }
-        return true
-    }
-
-    private func search(backwards: Bool) {
-        searchDelay?.cancel()
-        searchDelay = nil
-        searchRevision = UUID()
-        previousMatch.isEnabled = false
-        nextMatch.isEnabled = false
-        guard validateSearch() else { return }
-        let id = requestID
-        let revision = searchRevision
-        let query = searchField.stringValue
-        let configuration = WKFindConfiguration()
-        configuration.caseSensitive = false
-        configuration.wraps = true
-        configuration.backwards = backwards
-        searchStatus.stringValue = "Searching…"
-        // Public WebKit find selects and scrolls to the match, even with page JS off.
-        webView.find(query, configuration: configuration) { [weak self] result in
-            guard let self, self.requestID == id, self.searchRevision == revision, self.searchReady else { return }
-            self.searchStatus.stringValue = result.matchFound ? "Match found" : "No matches"
-            self.previousMatch.isEnabled = result.matchFound
-            self.nextMatch.isEnabled = result.matchFound
-            if !result.matchFound { self.clearSearchSelection() }
-        }
-    }
-
-    private func clearSearchSelection() {
-        // Native find with an empty string leaves the old selection behind. This
-        // fixed app-owned command runs in an isolated world; it never uses query
-        // text, reads book content, or enables publisher JavaScript.
-        webView?.evaluateJavaScript("window.getSelection().removeAllRanges()", in: nil,
-                                   in: .defaultClient, completionHandler: nil)
-    }
-
-    private func resetSearch() {
-        searchDelay?.cancel()
-        searchDelay = nil
-        searchRevision = UUID()
-        searchReady = false
-        searchField.stringValue = ""
-        searchField.isEnabled = false
-        previousMatch.isEnabled = false
-        nextMatch.isEnabled = false
-        searchStatus.stringValue = ""
-        clearSearchSelection()
-    }
-
     private func finish(_ error: Error?) {
         timeout?.cancel()
         timeout = nil
@@ -295,7 +158,6 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
     }
 
     private func fail(_ error: Error) {
-        resetSearch()
         log.error("EPUB preparation failed: \(error.localizedDescription, privacy: .private)")
         worker?.cancel()
         webView.stopLoading()
@@ -313,7 +175,6 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
     }
 
     private func cancelCurrent() {
-        resetSearch()
         requestID = UUID()
         worker?.cancel()
         preparation?.cancel()
@@ -326,7 +187,6 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
     }
 
     deinit {
-        searchDelay?.cancel()
         worker?.cancel()
         preparation?.cancel()
         timeout?.cancel()

@@ -6,9 +6,9 @@ Preview `.epub` books directly in Finder with **Space**. The extension shows the
 
 ## Reading a preview
 
-Expand **Contents** to jump to a chapter or section. EPUB 3 navigation and EPUB 2 NCX outlines retain their nesting; books without a usable outline use chapter headings or numbered chapters. **Start reading** skips the header, and **Back to contents** at the end returns to navigation.
+Expand **Contents** to jump to a chapter or section. EPUB 3 navigation and EPUB 2 NCX outlines retain their nesting; books without a usable outline use chapter headings or numbered chapters. **Back to contents** at the end returns to navigation.
 
-Type in **Search book** to find text in the preview. Search ignores case, selects the current match, and scrolls it into view. Use the arrow buttons for previous/next matches; navigation wraps at either end. Return searches forward and Shift-Return searches backward. **No matches** indicates an unsuccessful search. Clear the field to remove the selection. Queries are limited to 512 characters and reset when you switch books or close the preview.
+Search controls are deferred after Finder keyboard input failed manual checks; they are not included in the current preview.
 
 The header uses OPF title/creator/language metadata and EPUB 3 `cover-image` or EPUB 2 `meta name="cover"` image declarations. Missing titles display “Untitled book”; missing covers and optional damaged outlines do not prevent reading. Navigation only targets chapters included in the preview. Publisher JavaScript remains disabled.
 

@@ -121,7 +121,7 @@ enum HTMLRenderer {
         }
         let authors = metadata.creators.isEmpty ? "" : "<p class=\"book-authors\" dir=\"auto\">\(escape(metadata.creators.joined(separator: "; ")))</p>"
         let languages = metadata.languages.isEmpty ? "" : "<p class=\"book-languages\">Language: <bdi>\(escape(metadata.languages.joined(separator: ", ")))</bdi></p>"
-        return "<header class=\"book-header\">\(cover)<div><h1 dir=\"auto\">\(title)</h1>\(authors)\(languages)<a href=\"#content\">Start reading</a></div></header>"
+        return "<header class=\"book-header\">\(cover)<div><h1 dir=\"auto\">\(title)</h1>\(authors)\(languages)</div></header>"
     }
 
     private static func contents(_ entries: [EPUBNavigationEntry], anchors: [String: String], budget: PreviewBudget,
