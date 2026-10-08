@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add native in-preview search with case-insensitive matching, previous/next navigation, wrapping, current-match selection, and loading/replacement cleanup.
 - Add a compact metadata/cover header and nested EPUB 3/EPUB 2 contents navigation, with safe chapter-heading fallback and no publisher JavaScript.
 - Keep optional navigation bounded and tolerate missing, damaged, or unsafe optional assets; wrap long metadata in narrow Finder panes.
 

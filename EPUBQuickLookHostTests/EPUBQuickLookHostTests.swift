@@ -20,7 +20,10 @@ final class EPUBQuickLookHostTests: XCTestCase {
         let webView = try XCTUnwrap(provider.view.subviews.compactMap { $0 as? WKWebView }.first)
         XCTAssertGreaterThan(provider.view.bounds.width, 0)
         XCTAssertGreaterThan(provider.view.bounds.height, 0)
-        XCTAssertEqual(webView.frame.size, provider.view.bounds.size)
+        XCTAssertEqual(webView.frame.width, provider.view.bounds.width)
+        XCTAssertGreaterThan(webView.frame.height, 0)
+        XCTAssertLessThan(webView.frame.height, provider.view.bounds.height)
+        XCTAssertEqual(webView.frame.minY, 0)
     }
 
     @MainActor
@@ -289,6 +292,144 @@ final class EPUBQuickLookHostTests: XCTestCase {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         XCTAssertEqual(web.url?.fragment, "book-contents")
+    }
+
+    @MainActor
+    private func searchControl<T: NSView>(_ identifier: String, in root: NSView, as type: T.Type) throws -> T {
+        func find(_ view: NSView) -> T? {
+            if view.identifier?.rawValue == identifier { return view as? T }
+            for child in view.subviews { if let result = find(child) { return result } }
+            return nil
+        }
+        return try XCTUnwrap(find(root))
+    }
+
+    @MainActor
+    private func waitForSearch(_ expected: String, in provider: PreviewProvider) async throws {
+        let label = try searchControl("preview-search-status", in: provider.view, as: NSTextField.self)
+        for _ in 0..<100 {
+            if label.stringValue == expected { return }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(label.stringValue, expected)
+    }
+
+    @MainActor
+    private func submit(_ query: String, in provider: PreviewProvider) throws {
+        let field = try searchControl("preview-search-field", in: provider.view, as: NSSearchField.self)
+        field.stringValue = query
+        provider.controlTextDidChange(Notification(name: NSText.didChangeNotification, object: field))
+        field.sendAction(field.action!, to: field.target)
+    }
+
+    @MainActor
+    private func loadSearchFixture() async throws -> (URL, PreviewProvider, WKWebView) {
+        let book = try fixture()
+        let filler = String(repeating: "<p>Ordinary filler paragraph to separate the matches vertically.</p>", count: 100)
+        let chapter = "<html><body><h1>Search fixture</h1><p id='first'>Café <em>moon</em></p>\(filler)<p id='last'>Café <strong>moon</strong></p><script>document.body.dataset.executed='yes'</script></body></html>"
+        try chapter.write(to: book.appendingPathComponent("one.xhtml"), atomically: true, encoding: .utf8)
+        let provider = PreviewProvider()
+        let loaded = expectation(description: "Search fixture ready")
+        provider.preparePreviewOfFile(at: book) { error in XCTAssertNil(error); loaded.fulfill() }
+        await fulfillment(of: [loaded], timeout: 15)
+        let web = try XCTUnwrap(provider.view.subviews.compactMap { $0 as? WKWebView }.first)
+        return (book, provider, web)
+    }
+
+    @MainActor
+    func testNativeSearchSelectsInlineUnicodeMatchesAndWrapsBothDirections() async throws {
+        let (book, provider, web) = try await loadSearchFixture()
+        defer { provider.viewDidDisappear(); try? FileManager.default.removeItem(at: book) }
+        let next = try searchControl("preview-search-next", in: provider.view, as: NSButton.self)
+        let previous = try searchControl("preview-search-previous", in: provider.view, as: NSButton.self)
+        XCTAssertFalse(next.isEnabled)
+        try submit("CAFÉ moon", in: provider)
+        try await waitForSearch("Match found", in: provider)
+        let selection = "window.getSelection().anchorNode.parentElement.closest('p').id"
+        let selectedText = try await web.evaluateJavaScript("window.getSelection().toString()") as? String
+        XCTAssertEqual(selectedText, "Café moon")
+        let first = try await web.evaluateJavaScript(selection) as? String
+        XCTAssertEqual(first, "ch0-a0")
+        next.performClick(nil)
+        try await waitForSearch("Match found", in: provider)
+        let second = try await web.evaluateJavaScript(selection) as? String
+        XCTAssertEqual(second, "ch0-a1")
+        let scroll = try await web.evaluateJavaScript("window.scrollY") as? Double
+        XCTAssertGreaterThan(scroll ?? 0, 1_000)
+        previous.performClick(nil)
+        try await waitForSearch("Match found", in: provider)
+        let back = try await web.evaluateJavaScript(selection) as? String
+        XCTAssertEqual(back, "ch0-a0")
+        previous.performClick(nil)
+        try await waitForSearch("Match found", in: provider)
+        let wrapped = try await web.evaluateJavaScript(selection) as? String
+        XCTAssertEqual(wrapped, "ch0-a1")
+        next.performClick(nil)
+        try await waitForSearch("Match found", in: provider)
+        let forwardWrap = try await web.evaluateJavaScript(selection) as? String
+        XCTAssertEqual(forwardWrap, "ch0-a0")
+        XCTAssertFalse(web.configuration.defaultWebpagePreferences.allowsContentJavaScript)
+        let executed = try await web.evaluateJavaScript("document.body.dataset.executed || 'no'") as? String
+        XCTAssertEqual(executed, "no")
+    }
+
+    @MainActor
+    func testSearchClearNoMatchesBoundsAndRapidQueries() async throws {
+        let (book, provider, web) = try await loadSearchFixture()
+        defer { provider.viewDidDisappear(); try? FileManager.default.removeItem(at: book) }
+        // Query text is passed to the native API, never evaluated as code.
+        try submit("');document.body.dataset.executed='yes';//", in: provider)
+        try await waitForSearch("No matches", in: provider)
+        let next = try searchControl("preview-search-next", in: provider.view, as: NSButton.self)
+        XCTAssertFalse(next.isEnabled)
+        let field = try searchControl("preview-search-field", in: provider.view, as: NSSearchField.self)
+        field.stringValue = "Café moon"
+        provider.controlTextDidChange(Notification(name: NSText.didChangeNotification, object: field))
+        XCTAssertFalse(next.isEnabled)
+        try await waitForSearch("Match found", in: provider)
+        let debounced = try await web.evaluateJavaScript("window.getSelection().toString()") as? String
+        XCTAssertEqual(debounced, "Café moon")
+        try submit("Café moon", in: provider)
+        try submit("absent phrase", in: provider)
+        try submit("Ordinary filler", in: provider)
+        try await waitForSearch("Match found", in: provider)
+        let latest = try await web.evaluateJavaScript("window.getSelection().toString()") as? String
+        XCTAssertEqual(latest, "Ordinary filler")
+        try submit("", in: provider)
+        try await waitForSearch("", in: provider)
+        let cleared = try await web.evaluateJavaScript("window.getSelection().toString()") as? String
+        XCTAssertEqual(cleared, "")
+        XCTAssertFalse(next.isEnabled)
+        try submit(String(repeating: "a", count: 513), in: provider)
+        try await waitForSearch("Use up to 512 characters", in: provider)
+        XCTAssertFalse(next.isEnabled)
+        let executed = try await web.evaluateJavaScript("document.body.dataset.executed || 'no'") as? String
+        XCTAssertEqual(executed, "no")
+    }
+
+    @MainActor
+    func testSearchResetsOnReplacementAndTeardown() async throws {
+        let (book, provider, _) = try await loadSearchFixture()
+        defer { provider.viewDidDisappear(); try? FileManager.default.removeItem(at: book) }
+        try submit("Café moon", in: provider)
+        let ready = expectation(description: "Replacement ready")
+        provider.preparePreviewOfFile(at: book) { error in XCTAssertNil(error); ready.fulfill() }
+        let field = try searchControl("preview-search-field", in: provider.view, as: NSSearchField.self)
+        let label = try searchControl("preview-search-status", in: provider.view, as: NSTextField.self)
+        XCTAssertEqual(field.stringValue, "")
+        XCTAssertFalse(field.isEnabled)
+        await fulfillment(of: [ready], timeout: 15)
+        XCTAssertTrue(field.isEnabled)
+        XCTAssertEqual(label.stringValue, "")
+        provider.view.frame = NSRect(x: 0, y: 0, width: 200, height: 1_100)
+        provider.view.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(field.frame.width, 50)
+        try submit("Ordinary filler", in: provider)
+        provider.viewDidDisappear()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(field.stringValue, "")
+        XCTAssertEqual(label.stringValue, "")
+        XCTAssertFalse(field.isEnabled)
     }
 
 }

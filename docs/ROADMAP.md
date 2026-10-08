@@ -53,7 +53,7 @@ Acceptance: a documented OS/architecture matrix, reproducible performance baseli
 
 ## Milestone 3 — Reading features
 
-Status: metadata/cover and contents navigation implemented locally on 8 October 2026; remaining features are pending. Priority: medium; continue one feature at a time with a usability check.
+Status: metadata/cover, contents navigation, and in-preview search implemented locally on 8 October 2026; remaining features are pending. Priority: medium; continue one feature at a time with a usability check.
 
 The reading header parses OPF title/creator/language and declared EPUB 2/3 cover images. A native HTML disclosure contains nested EPUB 3 nav or EPUB 2 NCX entries remapped into the combined document. Invalid/non-spine targets are omitted; absent or unusable outlines fall back to chapter headings. Optional navigation is limited to 1 MiB, 1,000 entries, and 32 levels; labels are capped at 1,024 characters. Covers use the existing contained image/SVG sanitizer. JavaScript remains disabled. Guide-only cover pages, publisher styles, full keyboard/VoiceOver testing, and older-runtime checks remain outside this completed slice. See [Testing](TESTING.md).
 
@@ -61,7 +61,7 @@ The reading header parses OPF title/creator/language and declared EPUB 2/3 cover
 | --- | --- | --- | --- |
 | Book metadata and cover | Identify the book immediately | Parse OPF title/creator/language and EPUB 2/3 cover conventions; provide missing-data fallback; keep cover resolution contained. | 1–2 days |
 | Table of contents | Navigate long books | Read EPUB 3 nav and EPUB 2 NCX; remap chapter fragments; provide a keyboard-accessible outline. | 2–4 days |
-| In-preview search | Find passages | Add native search UI over the combined text; support next/previous and highlighting without enabling publisher scripts. | 2–3 days |
+| In-preview search (implemented) | Find passages | Native WebKit search over preview text, case-insensitive matching, previous/next wrapping, and current-match selection; publisher scripts remain disabled. Queries are bounded and reset on replacement/teardown. | Complete locally |
 | Text size and spacing controls | Improve readability | Provide a small native toolbar with bounded choices; apply only app-owned styles; preserve zoom/scroll behavior. | 1–2 days |
 | Keyboard and accessibility polish | Make navigation predictable | Verify VoiceOver reading order, focus, link labels, contrast, reduced motion, and RTL controls. | 2–3 days |
 | Thumbnail extension | Show covers in Finder | Add Quick Look thumbnail target using the same package resolver; bound image decode and cache by file identity. | 2–4 days |
@@ -86,4 +86,4 @@ Acceptance: a real downloadable asset, valid Developer ID signature and notariza
 
 ## Recommended order
 
-Continue the remaining OS/architecture/accessibility matrix while keeping the new compatibility and performance checks in CI. Add metadata and TOC before search or thumbnail support. Prepare paid distribution only after the preview is stable across the declared support matrix. Keep changes in brief, focused commits and use the repository owner's existing Git identity.
+Continue the remaining OS/architecture/accessibility matrix while keeping the compatibility and performance checks in CI. Metadata, contents, and search are implemented; text size and spacing controls are the next reading feature, followed by keyboard/accessibility polish and thumbnail evaluation. Prepare paid distribution only after the preview is stable across the declared support matrix. Keep changes in brief, focused commits and use the repository owner's existing Git identity.
