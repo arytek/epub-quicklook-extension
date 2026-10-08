@@ -19,6 +19,7 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
     private var preview: PreparedPreview?
     private var navigation: WKNavigation?
     private var completion: ((Error?) -> Void)?
+    private var preparationStartedAt: TimeInterval = 0
 
     override func loadView() {
         let configuration = WKWebViewConfiguration()
@@ -56,6 +57,7 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         _ = view
         cancelCurrent()
         let id = requestID
+        preparationStartedAt = ProcessInfo.processInfo.systemUptime
         completion = completionHandler
         webView.isHidden = true
         status.stringValue = "Preparing EPUB…"
@@ -85,6 +87,7 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
                      {"trigger":{"url-filter":"^wss?://"},"action":{"type":"block"}}]
                     """) else { throw EPUBParseError.malformedChapter }
                 guard let self, self.requestID == id, !Task.isCancelled else { prepared.cleanup(); return }
+                self.log.info("Prepared \(prepared.chapterCount, privacy: .public) chapters in \(prepared.metrics.totalSeconds, privacy: .public)s")
                 self.webView.configuration.userContentController.removeAllContentRuleLists()
                 self.webView.configuration.userContentController.add(rules)
                 self.preview = prepared
@@ -103,7 +106,8 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         progress.stopAnimation(nil)
         progress.isHidden = true
         status.isHidden = true
-        log.info("Preview loaded at \(webView.frame.width, privacy: .public)×\(webView.frame.height, privacy: .public)")
+        let elapsed = ProcessInfo.processInfo.systemUptime - preparationStartedAt
+        log.info("Preview loaded at \(webView.frame.width, privacy: .public)×\(webView.frame.height, privacy: .public) after \(elapsed, privacy: .public)s")
         finish(nil)
     }
 

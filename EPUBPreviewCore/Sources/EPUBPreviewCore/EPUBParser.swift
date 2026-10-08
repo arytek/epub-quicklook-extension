@@ -9,26 +9,38 @@ public struct EPUBParser: Sendable {
     }
 
     public func preparePreview(at url: URL, temporaryParent: URL? = nil) throws -> PreparedPreview {
-        let budget = PreviewBudget(limits: limits)
-        try budget.check()
-        let didStart = url.startAccessingSecurityScopedResource()
-        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
-        let parent = temporaryParent ?? FileManager.default.temporaryDirectory
-            .appendingPathComponent("EPUBQuickLookPreviews", isDirectory: true)
-        let workspace = try PreviewWorkspace(parent: parent)
-        do {
-            let extracted = workspace.url.appendingPathComponent("book", isDirectory: true)
-            try unpack(at: url, to: extracted, budget: budget)
-            let package = try parse(at: extracted, budget: budget)
-            let html = try HTMLRenderer.render(package, budget: budget)
+        // XML/URL objects created by a detached worker have no UI run-loop pool.
+        return try autoreleasepool {
+            let start = ProcessInfo.processInfo.systemUptime
+            let budget = PreviewBudget(limits: limits)
             try budget.check()
-            let index = workspace.url.appendingPathComponent("preview.html")
-            try html.write(to: index, atomically: true, encoding: .utf8)
-            try budget.check()
-            return PreparedPreview(workspace: workspace, indexURL: index, chapterCount: package.chapters.count)
-        } catch {
-            workspace.cleanup()
-            throw error
+            let didStart = url.startAccessingSecurityScopedResource()
+            defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+            let parent = temporaryParent ?? FileManager.default.temporaryDirectory
+                .appendingPathComponent("EPUBQuickLookPreviews", isDirectory: true)
+            let workspace = try PreviewWorkspace(parent: parent)
+            do {
+                let extracted = workspace.url.appendingPathComponent("book", isDirectory: true)
+                let extractionStart = ProcessInfo.processInfo.systemUptime
+                try unpack(at: url, to: extracted, budget: budget)
+                let extractionEnd = ProcessInfo.processInfo.systemUptime
+                let package = try parse(at: extracted, budget: budget)
+                let packageEnd = ProcessInfo.processInfo.systemUptime
+                let html = try HTMLRenderer.render(package, budget: budget)
+                let renderingEnd = ProcessInfo.processInfo.systemUptime
+                try budget.check()
+                let index = workspace.url.appendingPathComponent("preview.html")
+                try html.write(to: index, atomically: true, encoding: .utf8)
+                try budget.check()
+                let end = ProcessInfo.processInfo.systemUptime
+                let metrics = PreviewMetrics(extractionSeconds: extractionEnd - extractionStart,
+                    packageSeconds: packageEnd - extractionEnd, renderingSeconds: renderingEnd - packageEnd,
+                    writingSeconds: end - renderingEnd, totalSeconds: end - start, htmlBytes: html.utf8.count)
+                return PreparedPreview(workspace: workspace, indexURL: index, chapterCount: package.chapters.count, metrics: metrics)
+            } catch {
+                workspace.cleanup()
+                throw error
+            }
         }
     }
 

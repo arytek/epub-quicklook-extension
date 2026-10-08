@@ -9,65 +9,82 @@ enum HTMLRenderer {
 
     static func render(_ package: EPUBPackage, budget: PreviewBudget) throws -> String {
         let resolver = ResourceResolver(root: package.extractionRoot)
+        let images = ImageResources(resolver: resolver, budget: budget)
         var documents: [ChapterDocument] = []
         var anchors: [String: String] = [:]
         var sourceBytes = 0
         for (index, chapter) in package.chapters.enumerated() {
-            try budget.check()
-            let source = try resolver.contained(chapter.url)
-            let data = try readBounded(source, maximumBytes: budget.limits.maximumChapterBytes, budget: budget)
-            guard data.count <= budget.limits.maximumHTMLBytes - sourceBytes else { throw EPUBParseError.tooLarge }
-            sourceBytes += data.count
-            try rejectEntityDeclarations(in: data)
-            let document = try chapterDocument(data)
-            let body: XMLElement
-            if document.rootElement()?.localName?.lowercased() == "svg", let svg = document.rootElement() {
-                body = XMLElement(name: "body")
-                body.addChild(svg.copy() as! XMLElement)
-            } else {
-                guard let found = try document.nodes(forXPath: "//*[local-name()='body']").first as? XMLElement else {
-                    throw EPUBParseError.malformedChapter
+            documents.append(try autoreleasepool {
+                try budget.check()
+                let source = try resolver.contained(chapter.url)
+                let data = try readBounded(source, maximumBytes: budget.limits.maximumChapterBytes, budget: budget)
+                guard data.count <= budget.limits.maximumHTMLBytes - sourceBytes else { throw EPUBParseError.tooLarge }
+                sourceBytes += data.count
+                try rejectEntityDeclarations(in: data)
+                let document = try chapterDocument(data)
+                let body: XMLElement
+                if document.rootElement()?.localName?.lowercased() == "svg", let svg = document.rootElement() {
+                    body = XMLElement(name: "body")
+                    body.addChild(svg.copy() as! XMLElement)
+                } else {
+                    guard let found = try document.nodes(forXPath: "//*[local-name()='body']").first as? XMLElement else {
+                        throw EPUBParseError.malformedChapter
+                    }
+                    body = found
+                    // HTML-root language/direction normally apply to the body.
+                    // Preserve that inheritance when replacing it with a section.
+                    if let root = document.rootElement() {
+                        if body.attribute(forName: "dir") == nil, let direction = root.attribute(forName: "dir")?.stringValue {
+                            body.addAttribute(XMLNode.attribute(withName: "dir", stringValue: direction) as! XMLNode)
+                        }
+                        if body.attribute(forName: "lang") == nil, body.attribute(forName: "xml:lang") == nil,
+                           let language = root.attribute(forName: "lang")?.stringValue ?? root.attribute(forName: "xml:lang")?.stringValue {
+                            body.addAttribute(XMLNode.attribute(withName: "lang", stringValue: language) as! XMLNode)
+                        }
+                    }
                 }
-                body = found
-            }
-            let section = "ch\(index)"
-            if anchors[source.path] == nil { anchors[source.path] = section }
-            var ordinal = 0
-            try visit(body, budget: budget) { element in
-                let identifiers = [element.attribute(forName: "id")?.stringValue,
-                                   element.attribute(forName: "name")?.stringValue].compactMap { $0 }
-                guard !identifiers.isEmpty else { return }
-                let id = "\(section)-a\(ordinal)"
-                ordinal += 1
-                for original in identifiers where anchors[source.path + "#" + original] == nil {
-                    anchors[source.path + "#" + original] = id
+                let section = "ch\(index)"
+                if anchors[source.path] == nil { anchors[source.path] = section }
+                var ordinal = 0
+                try visit(body, budget: budget) { element in
+                    let identifiers = [element.attribute(forName: "id")?.stringValue,
+                                       element.attribute(forName: "name")?.stringValue].compactMap { $0 }
+                    guard !identifiers.isEmpty else { return }
+                    let id = "\(section)-a\(ordinal)"
+                    ordinal += 1
+                    for original in identifiers where anchors[source.path + "#" + original] == nil {
+                        anchors[source.path + "#" + original] = id
+                    }
+                    element.removeAttribute(forName: "id")
+                    element.removeAttribute(forName: "name")
+                    element.addAttribute(XMLNode.attribute(withName: "id", stringValue: id) as! XMLNode)
                 }
-                element.removeAttribute(forName: "id")
-                element.removeAttribute(forName: "name")
-                element.addAttribute(XMLNode.attribute(withName: "id", stringValue: id) as! XMLNode)
-            }
-            documents.append(ChapterDocument(source: source, body: body, sectionID: section))
+                return ChapterDocument(source: source, body: body, sectionID: section)
+            })
         }
 
         var sections: [String] = []
         var outputBytes = 0
         for chapter in documents {
-            try budget.check()
-            for child in chapter.body.children ?? [] {
-                if let element = child as? XMLElement {
-                    try sanitize(element, source: chapter.source, resolver: resolver, anchors: anchors, budget: budget)
-                } else if child.kind != .text { child.detach() }
+            let section = try autoreleasepool {
+                try budget.check()
+                for child in chapter.body.children ?? [] {
+                    if let element = child as? XMLElement {
+                        try sanitize(element, source: chapter.source, resolver: resolver, anchors: anchors, budget: budget, images: images)
+                    } else if child.kind != .text { child.detach() }
+                }
+                let content = (chapter.body.children ?? []).map { $0.xmlString(options: [.nodeExpandEmptyElement]) }.joined()
+                let direction = ["ltr", "rtl", "auto"].contains(chapter.body.attribute(forName: "dir")?.stringValue ?? "")
+                    ? " dir=\"\(chapter.body.attribute(forName: "dir")!.stringValue!)\"" : ""
+                let language = chapter.body.attribute(forName: "lang")?.stringValue
+                    ?? chapter.body.attribute(forName: "xml:lang")?.stringValue
+                let lang = language.map { " lang=\"\(escape($0))\"" } ?? ""
+                let section = "<section class=\"chapter\" id=\"\(chapter.sectionID)\"\(direction)\(lang)>\(content)</section>"
+                let size = section.utf8.count
+                guard size <= budget.limits.maximumHTMLBytes - outputBytes else { throw EPUBParseError.tooLarge }
+                outputBytes += size
+                return section
             }
-            let content = (chapter.body.children ?? []).map { $0.xmlString(options: [.nodeExpandEmptyElement]) }.joined()
-            let direction = ["ltr", "rtl", "auto"].contains(chapter.body.attribute(forName: "dir")?.stringValue ?? "")
-                ? " dir=\"\(chapter.body.attribute(forName: "dir")!.stringValue!)\"" : ""
-            let language = chapter.body.attribute(forName: "lang")?.stringValue
-                ?? chapter.body.attribute(forName: "xml:lang")?.stringValue
-            let lang = language.map { " lang=\"\(escape($0))\"" } ?? ""
-            let section = "<section class=\"chapter\" id=\"\(chapter.sectionID)\"\(direction)\(lang)>\(content)</section>"
-            let size = section.utf8.count
-            guard size <= budget.limits.maximumHTMLBytes - outputBytes else { throw EPUBParseError.tooLarge }
-            outputBytes += size
             sections.append(section)
         }
         let html = """
@@ -106,13 +123,15 @@ enum HTMLRenderer {
     }
 
     private static func sanitize(_ element: XMLElement, source: URL, resolver: ResourceResolver,
-                                 anchors: [String: String], budget: PreviewBudget) throws {
+                                 anchors: [String: String], budget: PreviewBudget, images: ImageResources,
+                                 embedRaster: Bool = false) throws {
         try budget.check()
         let tag = element.localName?.lowercased() ?? ""
         if blockedElements.contains(tag) { element.detach(); return }
         for child in element.children ?? [] {
             if let childElement = child as? XMLElement {
-                try sanitize(childElement, source: source, resolver: resolver, anchors: anchors, budget: budget)
+                try sanitize(childElement, source: source, resolver: resolver, anchors: anchors, budget: budget,
+                             images: images, embedRaster: embedRaster)
             } else if child.kind != .text { child.detach() }
         }
         guard allowedElements.contains(tag) else {
@@ -135,17 +154,17 @@ enum HTMLRenderer {
                 if tag == "a" || tag == "use" {
                     replacement = anchorURL(value, source: source, resolver: resolver, anchors: anchors)
                 } else if tag == "image" {
-                    replacement = imageURL(value, source: source, resolver: resolver)
+                    replacement = try images.reference(value, source: source, embedRaster: embedRaster)
                 } else { replacement = nil }
             } else if name == "src" {
-                replacement = tag == "img" ? imageURL(value, source: source, resolver: resolver) : nil
+                replacement = tag == "img" ? try images.reference(value, source: source, embedRaster: embedRaster) : nil
             } else if name == "aria-labelledby" || name == "aria-describedby" {
                 let ids = value.split(whereSeparator: { $0.isWhitespace }).compactMap { anchors[source.path + "#" + $0] }
                 replacement = ids.isEmpty ? nil : ids.joined(separator: " ")
             } else if name == "dir" {
                 replacement = ["ltr", "rtl", "auto"].contains(value) ? value : nil
             } else if svgAttributes.contains(name) {
-                if value.lowercased().contains("url(") {
+                if value.lowercased().contains("url") || value.contains("\\") {
                     if value.hasPrefix("url(#"), value.hasSuffix(")"),
                        let target = anchors[source.path + "#" + value.dropFirst(5).dropLast()] {
                         replacement = "url(#\(target))"
@@ -167,18 +186,88 @@ enum HTMLRenderer {
         return anchors[key].map { "#" + $0 }
     }
 
-    private static func imageURL(_ reference: String, source: URL, resolver: ResourceResolver) -> String? {
-        let lower = reference.lowercased()
-        if lower.hasPrefix("data:") {
-            let prefixes = ["data:image/png;base64,", "data:image/jpeg;base64,", "data:image/gif;base64,", "data:image/webp;base64,"]
-            guard let prefix = prefixes.first(where: { lower.hasPrefix($0) }),
-                  Data(base64Encoded: String(reference.dropFirst(prefix.count))) != nil else { return nil }
-            return reference
+    /// SVG images are separate documents, so sanitize them too. Embed their
+    /// local images to preserve rendering in WebKit's secure image mode without
+    /// changing any source files or creating unowned generated assets.
+    private final class ImageResources {
+        let resolver: ResourceResolver
+        let budget: PreviewBudget
+        var svgCache: [String: String] = [:]
+        var processing: Set<String> = []
+        var embeddedBytes = 0
+
+        init(resolver: ResourceResolver, budget: PreviewBudget) {
+            self.resolver = resolver
+            self.budget = budget
         }
-        guard let url = try? resolver.resolve(reference, relativeTo: source),
-              ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "tif", "tiff"].contains(url.pathExtension.lowercased()),
-              (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return nil }
-        return url.absoluteString
+
+        func reference(_ reference: String, source: URL, embedRaster: Bool) throws -> String? {
+            try budget.check()
+            let lower = reference.lowercased()
+            if lower.hasPrefix("data:") {
+                let prefixes = ["data:image/png;base64,", "data:image/jpeg;base64,", "data:image/gif;base64,", "data:image/webp;base64,"]
+                guard let prefix = prefixes.first(where: { lower.hasPrefix($0) }),
+                      Data(base64Encoded: String(reference.dropFirst(prefix.count))) != nil else { return nil }
+                if embedRaster { try charge(reference.utf8.count) }
+                return reference
+            }
+            guard let url = try? resolver.resolve(reference, relativeTo: source),
+                  let mime = Self.mimeTypes[url.pathExtension.lowercased()],
+                  (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return nil }
+            if mime == "image/svg+xml" {
+                if let cached = svgCache[url.path] {
+                    try charge(cached.utf8.count)
+                    return try withFragment(cached, from: url)
+                }
+                guard !processing.contains(url.path) else { return nil }
+                guard processing.count < 16 else { throw EPUBParseError.tooLarge }
+                processing.insert(url.path)
+                defer { processing.remove(url.path) }
+                let data = try readBounded(url, maximumBytes: budget.limits.maximumChapterBytes, budget: budget)
+                // Damaged image assets can be omitted while the chapter remains readable.
+                guard (try? rejectEntityDeclarations(in: data)) != nil,
+                      let document = try? XMLDocument(data: data, options: [.nodeLoadExternalEntitiesNever]),
+                      let svg = document.rootElement(), svg.localName?.lowercased() == "svg" else { return nil }
+                var anchors: [String: String] = [:]
+                try visit(svg, budget: budget) { element in
+                    if let id = element.attribute(forName: "id")?.stringValue { anchors[url.path + "#" + id] = id }
+                }
+                try sanitize(svg, source: url, resolver: resolver, anchors: anchors, budget: budget,
+                             images: self, embedRaster: true)
+                let encoded = try inlineData(Data(svg.xmlString(options: [.nodeExpandEmptyElement]).utf8), mime: mime)
+                svgCache[url.path] = encoded
+                return try withFragment(encoded, from: url)
+            }
+            if embedRaster {
+                let data = try readBounded(url, maximumBytes: budget.limits.maximumChapterBytes, budget: budget)
+                return try inlineData(data, mime: mime)
+            }
+            return url.absoluteString
+        }
+
+        private func inlineData(_ data: Data, mime: String) throws -> String {
+            let prefix = "data:\(mime);base64,"
+            let size = ((data.count + 2) / 3) * 4 + prefix.utf8.count
+            try charge(size)
+            return prefix + data.base64EncodedString()
+        }
+
+        private func charge(_ bytes: Int) throws {
+            guard bytes <= budget.limits.maximumHTMLBytes - embeddedBytes else { throw EPUBParseError.tooLarge }
+            embeddedBytes += bytes
+        }
+
+        private func withFragment(_ dataURL: String, from url: URL) throws -> String {
+            guard let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedFragment else {
+                return dataURL
+            }
+            try charge(fragment.utf8.count + 1)
+            return dataURL + "#" + fragment
+        }
+
+        private static let mimeTypes = ["png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+            "gif": "image/gif", "webp": "image/webp", "avif": "image/avif", "svg": "image/svg+xml",
+            "bmp": "image/bmp", "tif": "image/tiff", "tiff": "image/tiff"]
     }
 
     private static func escape(_ string: String) -> String {
@@ -198,7 +287,7 @@ enum HTMLRenderer {
         "mark", "abbr", "cite", "q", "del", "ins", "kbd", "samp", "var", "bdi", "bdo", "wbr", "ruby", "rt", "rp",
         "ul", "ol", "li", "dl", "dt", "dd", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "colgroup", "col",
         "figure", "figcaption", "details", "summary", "time", "address", "center",
-        "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "defs", "use", "image",
+        "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "defs", "use", "image", "view",
         "title", "desc", "lineargradient", "radialgradient", "stop", "clippath", "mask", "pattern",
         "math", "mrow", "mi", "mn", "mo", "mtext", "mspace", "ms", "msup", "msub", "msubsup", "mfrac", "msqrt", "mroot",
         "mtable", "mtr", "mtd", "mover", "munder", "munderover", "semantics", "annotation"

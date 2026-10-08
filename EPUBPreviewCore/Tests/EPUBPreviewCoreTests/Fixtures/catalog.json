@@ -1,0 +1,61 @@
+[
+  {
+    "name": "epub2-nested",
+    "chapters": 2,
+    "text": [
+      "Nested Unicode chapter",
+      "Footnote target"
+    ],
+    "images": 1
+  },
+  {
+    "name": "epub3-rtl-svg",
+    "chapters": 1,
+    "text": [
+      "RTL table fixture",
+      "نص عربي للاختبار",
+      "Reading table"
+    ],
+    "images": 0
+  },
+  {
+    "name": "mixed-encodings",
+    "chapters": 3,
+    "text": [
+      "UTF-16 snowman ☃",
+      "Latin café",
+      "Recovered malformed paragraph"
+    ],
+    "images": 0
+  },
+  {
+    "name": "obfuscated-font",
+    "chapters": 1,
+    "text": [
+      "Obfuscated font does not encrypt chapter text"
+    ],
+    "images": 0
+  },
+  {
+    "name": "svg-spine",
+    "chapters": 1,
+    "text": [
+      "SVG spine text"
+    ],
+    "images": 0
+  },
+  {
+    "name": "svg-assets",
+    "chapters": 1,
+    "text": [
+      "Standalone SVG asset fixture"
+    ],
+    "images": 2
+  },
+  {
+    "name": "image-only",
+    "chapters": 1,
+    "text": [],
+    "images": 1
+  }
+]

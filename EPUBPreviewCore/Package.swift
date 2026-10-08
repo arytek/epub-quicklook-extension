@@ -1,4 +1,4 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
@@ -14,6 +14,7 @@ let package = Package(
     targets: [
         .target(name: "EPUBPreviewCore", dependencies: ["ZIPFoundation"]),
         .executableTarget(name: "EPUBPreviewCheck", dependencies: ["EPUBPreviewCore"]),
-        .testTarget(name: "EPUBPreviewCoreTests", dependencies: ["EPUBPreviewCore", "ZIPFoundation"])
+        .testTarget(name: "EPUBPreviewCoreTests", dependencies: ["EPUBPreviewCore", "ZIPFoundation"],
+                    resources: [.copy("Fixtures")])
     ]
 )

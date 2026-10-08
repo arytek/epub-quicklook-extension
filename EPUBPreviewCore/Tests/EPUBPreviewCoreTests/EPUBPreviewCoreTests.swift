@@ -89,6 +89,11 @@ final class EPUBPreviewCoreTests: XCTestCase {
         XCTAssertEqual(try nodes(html, "//*[local-name()='a']/@href").compactMap(\.stringValue), ["#ch1-a0", "#ch0-a0", "#ch0"])
     }
 
+    func testPercentEncodedUnicodeAndLiteralPercentFootnotes() throws {
+        try makeBook([("Text/one.xhtml", "<p id='café'>Unicode target</p><p id='note%20'>Percent target</p><a href='#caf%C3%A9'>Unicode</a><a href='#note%2520'>Percent</a>")])
+        XCTAssertEqual(try nodes(rendered(), "//*[local-name()='a']/@href").compactMap(\.stringValue), ["#ch0-a0", "#ch0-a1"])
+    }
+
     func testMalformedClosingBodyDoesNotCrash() throws {
         try makeBook()
         try write("OPS/Text/one.xhtml", "<html></body><body><p>Recovered text</p></html>")
@@ -150,10 +155,18 @@ final class EPUBPreviewCoreTests: XCTestCase {
     func testEntityDeclarationsAreRejectedIncludingUTF16() throws {
         try makeBook()
         let xml = "<!DOCTYPE package [<!ENTITY payload SYSTEM 'file:///etc/passwd'>]><package>&payload;</package>"
-        for encoding in [String.Encoding.utf8, .utf16, .utf32] {
+        for encoding in [String.Encoding.utf8, .utf16, .utf32, .utf16LittleEndian, .utf16BigEndian,
+                         .utf32LittleEndian, .utf32BigEndian, .isoLatin1] {
             try XCTUnwrap(xml.data(using: encoding)).write(to: book.appendingPathComponent("OPS/book.opf"))
             XCTAssertThrowsError(try prepared()) { XCTAssertEqual($0 as? EPUBParseError, .malformedPackage) }
         }
+    }
+
+    func testEntityScanPreservesUTF16TextWithASCIILikeBytes() throws {
+        try makeBook()
+        let xml = "<?xml version='1.0' encoding='UTF-16BE'?><html><body><p>ļ!ENTITY harmless text</p></body></html>"
+        try XCTUnwrap(xml.data(using: .utf16BigEndian)).write(to: book.appendingPathComponent("OPS/Text/one.xhtml"))
+        XCTAssertTrue(try rendered().contains("ļ!ENTITY harmless text"))
     }
 
     func testZippedEPUBAndCleanup() throws {
@@ -262,6 +275,16 @@ final class EPUBPreviewCoreTests: XCTestCase {
         XCTAssertEqual(try nodes(html, "//*[local-name()='use']/@href").first?.stringValue, "#ch0-a0")
     }
 
+    func testHTMLRootLanguageAndDirectionInheritance() throws {
+        try makeBook()
+        for (bodyAttributes, direction, language) in [("", "rtl", "ar"), ("dir='ltr' xml:lang='he'", "ltr", "he")] {
+            try write("OPS/Text/one.xhtml", "<html xmlns='http://www.w3.org/1999/xhtml' dir='rtl' lang='ar'><body \(bodyAttributes)><p>Language fixture</p></body></html>")
+            let html = try rendered()
+            XCTAssertEqual(try nodes(html, "//*[local-name()='section']/@dir").first?.stringValue, direction)
+            XCTAssertEqual(try nodes(html, "//*[local-name()='section']/@lang").first?.stringValue, language)
+        }
+    }
+
     func testRootRelativeImagesResolveInsideBook() throws {
         try makeBook([("Text/one.xhtml", "<img src='/OPS/Images/cover.png' alt='Root-relative'/>")])
         try write("OPS/Images/cover.png", "fixture")
@@ -316,4 +339,130 @@ final class EPUBPreviewCoreTests: XCTestCase {
             }
         }
     }
+
+    private struct CorpusEntry: Decodable {
+        let name: String
+        let chapters: Int
+        let text: [String]
+        let images: Int
+    }
+
+    func testAuthoredCorpusAsDirectoriesAndZIPs() throws {
+        let fixtures = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
+        let entries = try JSONDecoder().decode([CorpusEntry].self, from: Data(contentsOf: fixtures.appendingPathComponent("catalog.json")))
+        XCTAssertEqual(entries.count, 7)
+        for entry in entries {
+            let directory = fixtures.appendingPathComponent(entry.name)
+            let archive = scratch.appendingPathComponent(entry.name + ".epub")
+            try FileManager.default.zipItem(at: directory, to: archive, shouldKeepParent: false)
+            for source in [directory, archive] {
+                let preview = try prepared(source: source)
+                defer { preview.cleanup() }
+                let html = try String(contentsOf: preview.indexURL, encoding: .utf8)
+                let content = try nodes(html, "//*[local-name()='main']").first?.stringValue ?? ""
+                XCTAssertEqual(preview.chapterCount, entry.chapters, entry.name)
+                for expected in entry.text { XCTAssertTrue(content.contains(expected), "\(entry.name): \(expected)") }
+                XCTAssertEqual(try nodes(html, "//*[local-name()='img']").count, entry.images, entry.name)
+                let references = try nodes(html, "//*[local-name()='a']/@href").compactMap(\.stringValue)
+                let ids = Set(try nodes(html, "//*[@id]/@id").compactMap(\.stringValue))
+                for reference in references { XCTAssertTrue(ids.contains(String(reference.dropFirst())), entry.name) }
+                XCTAssertTrue(try nodes(html, "//*[local-name()='script' or local-name()='style' and not(parent::head)]").isEmpty)
+            }
+        }
+    }
+
+    func testStandaloneSVGIsSanitizedAndOriginalFilesAreUntouched() throws {
+        let fixtures = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
+        let source = fixtures.appendingPathComponent("svg-assets")
+        let originalURL = source.appendingPathComponent("OPS/Images/cover.svg")
+        let original = try Data(contentsOf: originalURL)
+        // Also exercise the public renderer API directly against read-only source files.
+        let parser = EPUBParser()
+        let package = try parser.parsePackage(at: source)
+        let html = try parser.buildSingleHTML(from: package).html
+        let reference = try XCTUnwrap(nodes(html, "//*[local-name()='img']/@src").first?.stringValue)
+        XCTAssertTrue(reference.hasPrefix("data:image/svg+xml;base64,"))
+        let encoded = try XCTUnwrap(reference.split(separator: ",", maxSplits: 1).last)
+        let data = try XCTUnwrap(Data(base64Encoded: String(encoded)))
+        let svg = try XMLDocument(data: data, options: [.nodeLoadExternalEntitiesNever])
+        XCTAssertTrue(try svg.nodes(forXPath: "//*[local-name()='script' or local-name()='style' or local-name()='foreignObject']").isEmpty)
+        XCTAssertEqual(try svg.nodes(forXPath: "//*[local-name()='rect']/@fill").compactMap(\.stringValue), ["url(#paint)"])
+        XCTAssertEqual(try svg.nodes(forXPath: "//*[local-name()='use']/@*[local-name()='href']").first?.stringValue, "#shape")
+        XCTAssertTrue(try svg.nodes(forXPath: "//*[local-name()='image']/@*[local-name()='href']").first?.stringValue?.hasPrefix("data:image/png;base64,") == true)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("127.0.0.1"))
+        XCTAssertEqual(try Data(contentsOf: originalURL), original)
+    }
+
+    func testSVGAssetCyclesAndFragments() throws {
+        try makeBook([("Text/one.xhtml", "<p>Cycle fixture</p><img src='../Images/a.svg#view'/><img src='../Images/a.svg'/>")])
+        try write("OPS/Images/a.svg", "<svg xmlns='http://www.w3.org/2000/svg'><view id='view' viewBox='0 0 10 10'/><image href='b.svg'/><text>A</text></svg>")
+        try write("OPS/Images/b.svg", "<svg xmlns='http://www.w3.org/2000/svg'><image href='a.svg'/><text>B</text></svg>")
+        let html = try rendered()
+        let sources = try nodes(html, "//*[local-name()='img']/@src").compactMap(\.stringValue)
+        XCTAssertEqual(sources.count, 2)
+        XCTAssertTrue(sources[0].hasSuffix("#view"))
+        XCTAssertEqual(String(sources[0].dropLast(5)), sources[1])
+        XCTAssertLessThan(html.utf8.count, 10_000)
+    }
+
+    func testMalformedOrEntityBearingSVGKeepsAlternativeText() throws {
+        try makeBook([("Text/one.xhtml", "<p>Readable text</p><img src='../Images/bad.svg' alt='Unreadable drawing'/>")])
+        for svg in ["<svg><broken>", "<!DOCTYPE svg [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><svg xmlns='http://www.w3.org/2000/svg'><text>&x;</text></svg>"] {
+            try write("OPS/Images/bad.svg", svg)
+            let html = try rendered()
+            XCTAssertTrue(html.contains("Readable text"))
+            XCTAssertEqual(try nodes(html, "//*[local-name()='img']/@alt").first?.stringValue, "Unreadable drawing")
+            XCTAssertTrue(try nodes(html, "//*[local-name()='img']/@src").isEmpty)
+        }
+    }
+
+    func testInlineSVGExpansionIsBounded() throws {
+        try makeBook([("Text/one.xhtml", String(repeating: "<img src='../Images/a.svg'/>", count: 20))])
+        try write("OPS/Images/a.svg", "<svg xmlns='http://www.w3.org/2000/svg'><text>\(String(repeating: "Drawing ", count: 500))</text></svg>")
+        XCTAssertThrowsError(try prepared(EPUBParser(limits: PreviewLimits(maximumHTMLBytes: 20_000)))) {
+            XCTAssertEqual($0 as? EPUBParseError, .tooLarge)
+        }
+    }
+
+    func testDeterministicURITraversalMutationCorpus() throws {
+        let resolver = ResourceResolver(root: book)
+        let source = book.appendingPathComponent("OPS/Text/chapter.xhtml")
+        let parts = ["..", "%2e%2e", "%2E.", ".%2e", "%252e%252e", "..%2f", "%2e%2e%2f", "safe", "📚"]
+        for a in parts {
+            for b in parts {
+                for c in parts {
+                    let reference = "\(a)/\(b)/\(c)/target.xhtml#note"
+                    do {
+                        let url = try resolver.resolve(reference, relativeTo: source)
+                        XCTAssertTrue(url.isFileURL)
+                        XCTAssertTrue(url.standardizedFileURL.pathComponents.starts(with: resolver.root.pathComponents), reference)
+                        XCTAssertFalse(url.path.contains("\0"), reference)
+                    } catch { XCTAssertEqual(error as? EPUBParseError, .unsafePath, reference) }
+                }
+            }
+        }
+        for reference in ["file:///etc/passwd", "https://example.invalid/book", "//example.invalid/image", "../../../outside.xhtml", "%00.xhtml", "..\\outside.xhtml"] {
+            XCTAssertThrowsError(try resolver.resolve(reference, relativeTo: source), reference)
+        }
+    }
+
+    func testZIPCanonicalPathCollisionsAreRejected() throws {
+        for paths in [["same.xhtml", "./same.xhtml"], ["nested/../same.xhtml", "same.xhtml"]] {
+            let zip = scratch.appendingPathComponent("collision-\(UUID()).epub")
+            let archive = try Archive(url: zip, accessMode: .create)
+            for path in paths {
+                let data = Data("fixture".utf8)
+                try archive.addEntry(with: path, type: .file, uncompressedSize: Int64(data.count)) { position, size in
+                    data.subdata(in: Int(position)..<min(Int(position) + size, data.count))
+                }
+            }
+            XCTAssertThrowsError(try prepared(source: zip)) { XCTAssertEqual($0 as? EPUBParseError, .invalidArchive) }
+        }
+    }
+
+    func testDeepMarkupIsBounded() throws {
+        try makeBook([("Text/one.xhtml", String(repeating: "<div>", count: 260) + "Deep fixture" + String(repeating: "</div>", count: 260))])
+        XCTAssertThrowsError(try prepared())
+    }
+
 }

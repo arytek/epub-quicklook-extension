@@ -54,16 +54,28 @@ public struct PreparedPreview: Sendable {
     public var workspaceURL: URL { workspace.url }
     public let indexURL: URL
     public let chapterCount: Int
+    public let metrics: PreviewMetrics
 
-    init(workspace: PreviewWorkspace, indexURL: URL, chapterCount: Int) {
+    init(workspace: PreviewWorkspace, indexURL: URL, chapterCount: Int, metrics: PreviewMetrics) {
         self.workspace = workspace
         self.indexURL = indexURL
         self.chapterCount = chapterCount
+        self.metrics = metrics
     }
 
     public func cleanup() {
         workspace.cleanup()
     }
+}
+
+/// Monotonic preparation timings; excludes WebKit loading and contains no book content or paths.
+public struct PreviewMetrics: Sendable, Codable {
+    public let extractionSeconds: TimeInterval
+    public let packageSeconds: TimeInterval
+    public let renderingSeconds: TimeInterval
+    public let writingSeconds: TimeInterval
+    public let totalSeconds: TimeInterval
+    public let htmlBytes: Int
 }
 
 struct PreviewBudget {
