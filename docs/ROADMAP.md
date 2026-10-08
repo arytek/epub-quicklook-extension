@@ -32,16 +32,22 @@ Native Finder registration and sample preview checks are complete on this Mac. R
 
 ## Milestone 2 — Compatibility, performance, and maintenance
 
-Priority: high. Suggested effort: 3–6 development days, plus access to test Macs.
+Status: local foundation implemented and validated; external runtime/accessibility gates remain. Priority: high for those remaining gates.
 
-1. Build a small redistributable EPUB fixture corpus: EPUB 2 and 3, nested OPFs, SVG covers, RTL, footnotes, tables, missing assets, obfuscated fonts, mixed encodings, malformed files, and directory-style books. Record expected chapter counts and image targets. Do not redistribute the supplied private books.
+Completed on 8 October 2026: seven authored fixture books; directory and ZIP coverage; deterministic path/markup regressions; standalone SVG sanitization with bounded, self-contained images; positive-controlled HTTP blocking; phase timings and anonymous benchmark reports; synthetic scaling measurements; and module-by-module Swift 6 migration. Compatibility tests found and fixed encoded NUL acceptance and double-encoded footnote fragments, and lost HTML-root language/direction. Allocation cleanup and an encoding-aware byte scan reduced the 8 MiB synthetic book's preparation from about 2.62 s to 0.14 s. See [Testing](TESTING.md) and [Performance](PERFORMANCE.md).
+
+ZIPFoundation 0.9.20 remains the latest published release at this review date ([release](https://github.com/weichsel/ZIPFoundation/releases/tag/0.9.20)). Its Swift 5 mode remains independent of our Swift 6 modules; forcing the dependency into Swift 6 exposes mutable global constants. No fork or dependency-wide suppression was introduced.
+
+The numbered items below retain the wider compatibility/maintenance backlog. Obfuscated-font metadata is covered; real font rendering remains out of scope. Cloud-backed/multi-file selection, broad random fuzzing, WebKit-inclusive memory profiling, VoiceOver, and older macOS/Intel execution still need evidence.
+
+1. Expand the seven-book redistributable fixture corpus with further variants of EPUB 2 and 3, nested OPFs, SVG covers, RTL, footnotes, tables, missing assets, obfuscated fonts, mixed encodings, malformed files, and directory-style books. Record expected chapter counts and image targets. Do not redistribute the supplied private books.
 2. Run the same corpus on macOS 12 and the current macOS, with an Intel machine or suitable VM as well as Apple silicon. Include Finder Space, reopening, rapid selection changes, multi-file selection, cloud-backed books, and accessibility navigation. Decide whether to retain macOS 12 based on evidence and maintenance cost.
-3. Measure peak memory, extraction duration, DOM preparation, and WebKit load time on small and large books. The current full-book DOM approach is bounded but can hold source documents and output simultaneously. If memory or latency warrants it, add progressive chapters or windowed rendering while retaining offline behavior and footnote navigation.
-4. Add fuzz/property-based cases for ZIP paths, URI percent escapes, XML encodings, deeply nested documents, and malformed manifests. Assert no crash, no escape, bounded work, and cleanup. Keep pathological fixtures small and reproducible.
-5. Audit standalone SVG assets and CSS-like SVG attributes. The preview already disables scripting and blocks remote traffic; decide whether to sanitize extracted SVG files too for additional consistency. Verify blocked subresource requests with an instrumented local test server.
+3. Maintain the fresh-process preparation/RSS baselines and extend profiling to include WebKit processes and display latency on small and large books. The current full-book DOM approach is bounded but can hold source documents and output simultaneously. If memory or latency warrants it, add progressive chapters or windowed rendering while retaining offline behavior and footnote navigation.
+4. Extend the deterministic regressions with broader randomized/property-based cases for ZIP paths, URI percent escapes, XML encodings, deeply nested documents, and malformed manifests. Assert no crash, no escape, bounded work, and cleanup. Keep pathological fixtures small and reproducible.
+5. Referenced SVG sanitization and the positive-controlled local HTTP test are implemented. Expand SVG inheritance/view-fragment and CSS-token coverage, and repeat the resource-policy checks across WebKit versions.
 6. Review ZIPFoundation updates and Swift toolchain warnings periodically. Upgrade one dependency/toolchain at a time, regenerate both lockfiles, and rerun the corpus. The current 0.9.20 version is a deliberate patch update, not a claim that future releases need no review.
-7. Trial Swift 6 language mode after lifecycle and Sendable tests are stable. Keep UI on the main actor and document the narrow lock-protected workspace exception. Avoid blanket concurrency suppressions.
-8. Improve diagnostics with coarse timings/error categories and opt-in export that excludes book content and paths. Keep log privacy defaults and give users a short bug-report template.
+7. Swift 6 language mode is adopted for our modules after the lifecycle and Sendable checks. Keep the module boundary with ZIPFoundation; review its upstream Swift 6 readiness before changing the dependency’s mode. Keep UI on the main actor and document the narrow lock-protected workspace exception. Avoid blanket concurrency suppressions.
+8. Coarse preparation/load timings and opt-in anonymous CLI/benchmark export are implemented. Extend native error categories/support export if user reports warrant it. Keep log privacy defaults and give users a short bug-report template.
 
 Acceptance: a documented OS/architecture matrix, reproducible performance baselines, clean application compiler diagnostics, and no regression in ordinary-book preparation or cleanup.
 
@@ -78,4 +84,4 @@ Acceptance: a real downloadable asset, valid Developer ID signature and notariza
 
 ## Recommended order
 
-Finish Milestone 1 runtime checks, then establish compatibility/performance evidence. Add metadata and TOC before search or thumbnail support. Prepare paid distribution only after the preview is stable across the declared support matrix. Keep changes in brief, focused commits and use the repository owner's existing Git identity.
+Continue the remaining OS/architecture/accessibility matrix while keeping the new compatibility and performance checks in CI. Add metadata and TOC before search or thumbnail support. Prepare paid distribution only after the preview is stable across the declared support matrix. Keep changes in brief, focused commits and use the repository owner's existing Git identity.

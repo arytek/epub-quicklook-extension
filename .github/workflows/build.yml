@@ -21,5 +21,7 @@ jobs:
         run: xcrun swift test --package-path EPUBPreviewCore
       - name: Test preview lifecycle
         run: ./scripts/test-preview.sh
+      - name: Check authored EPUB archives
+        run: xcrun swift run --package-path EPUBPreviewCore epub-preview-check --anonymous DerivedData/FixtureBooks/*.epub
       - name: Build and verify universal local app
         run: ./scripts/build-local.sh

@@ -11,9 +11,9 @@ xcrun swift test --package-path EPUBPreviewCore
 ./scripts/build-local.sh
 ```
 
-The package tests cover path containment, chapter-relative/encoded/Unicode URLs, internal anchors, HTML fallback, removal of active content, RTL/SVG, entity declarations, encrypted chapters, corrupt ZIP/CRC, entry/size/time limits, cancellation, symlink rejection, and workspace cleanup/leases.
+The package tests include seven authored fixture books, each prepared as a directory and ZIP, plus 729 deterministic URI mutations, encoded NUL rejection, ZIP path collisions, standalone SVG filtering/cycles/size limits, encoded footnotes, inherited HTML-root language/direction, and encoding-safe entity scanning. They also cover path containment, chapter-relative/encoded/Unicode URLs, internal anchors, HTML fallback, removal of active content, RTL/SVG, entity declarations, encrypted chapters, corrupt ZIP/CRC, entry/size/time limits, cancellation, symlink rejection, and workspace cleanup/leases.
 
-The Xcode unit tests compile the extension's actual controller into the test bundle. They verify final document readiness, disabled JavaScript, ephemeral WebKit storage, cancellation, replacement, error handling, exactly-once completion, and temporary-file removal. The script runs the built test bundle directly and was verified while the Mac was locked. The separate UI test checks the host's setup guidance and requires an unlocked desktop. Xcode 27's XCTest libraries require a newer test runtime than the app's macOS 12 deployment target; older-OS app validation should use an appropriate Xcode/runtime combination.
+The native script generates redistributable fixture ZIPs from checked-in sources using Python 3.9 or later. The Xcode unit tests compile the extension's actual controller into the test bundle. They verify final document readiness, disabled JavaScript, ephemeral WebKit storage, cancellation, replacement, error handling, exactly-once completion, and temporary-file removal. They also render the seven authored ZIPs, navigate a Unicode footnote, and verify HTTP resource blocking with a loopback-only server. Positive controls load resources before testing and after removing the rule list; raw generated test markup without CSP isolates the rule list from the sanitizer. The script runs the built test bundle directly and was verified while the Mac was locked. The separate UI test checks the host's setup guidance and requires an unlocked desktop. Xcode 27's XCTest libraries require a newer test runtime than the app's macOS 12 deployment target; older-OS app validation should use an appropriate Xcode/runtime combination.
 
 ## Private sample books
 
@@ -26,7 +26,7 @@ xcrun swift run --package-path EPUBPreviewCore epub-preview-check \
   '/path/to/book.epub' '/path/to/another.epub'
 ```
 
-The checker reports chapter count, extracted text length, image references, and preparation time. It verifies that rewritten local images exist and removes the preview afterward. It does not modify input books or print their contents. Without the environment variable, the corpus test skips; synthetic regressions still run.
+The checker reports chapter count, extracted text length, image references (including SVG image elements), and preparation time. Image-only chapters are valid; their readable assets are checked without requiring text. `--json` adds per-phase timings and process peak RSS; `--anonymous` replaces filenames with labels and suppresses path-bearing error descriptions. `--repeat N` accepts 1–100 QA repetitions. It verifies that rewritten local images exist and removes the preview afterward. It does not modify input books or print their contents. Without the environment variable, the corpus test skips; synthetic regressions still run.
 
 ## Manual release checklist
 
@@ -40,27 +40,33 @@ The checker reports chapter count, extracted text length, image references, and 
 
 ## Review validation — 8 October 2026
 
-- Core suite: 28 tests passed, including the optional private corpus test.
+- Core suite: 39 tests passed, including the optional private corpus, seven authored books as directories/ZIPs, encoding regressions, and deterministic URI mutations.
 - Supplied corpus: three ZIP EPUBs, 124 chapters total; generated text was nonempty and all rewritten local images existed. Input books remain outside the repository.
 - Debug app/extension build: passed with local signing.
 - Universal Release: app and extension contain `x86_64` and `arm64`; nested local signatures passed `codesign --verify --deep --strict`.
-- Native WebKit: six controller tests passed, including nonzero initial layout and actual rendering of all three sample books and successful image decoding. The suite ran directly with Xcode’s XCTest runner.
+- Native WebKit: eight controller tests passed, including nonzero initial layout, all seven authored EPUB ZIPs, all three private books, successful image decoding, Unicode footnote navigation, and observed HTTP blocking with positive controls. The suite ran directly with Xcode’s XCTest runner.
 - Fresh package resolution: ZIPFoundation 0.9.20 fetched successfully with the package repository cache disabled.
 - Finder Space: verified all three sample covers render from the locally installed app in `~/Applications`; scrolling into body text was verified using the preview scrollbar. Closing/reopening previews and switching selection were exercised.
 - Native integration uncovered a zero-sized initial view that could produce a blank Finder panel. The view now starts at 900×1100 and resizes with its host; a regression test covers that layout.
 - Registration: duplicate test-build registrations were removed for this bundle only, and `pluginkit` selected the persistent installed app. Existing app files and unrelated extensions were preserved.
 - macOS initially blocked sandbox startup because the old container belonged to the former development signing team. The user approved the system prompt; local signing then worked without a paid account.
 - Host setup screen: visually and through accessibility verified. Stable accessibility identifiers were added for the title and Finder instruction. XCTest UI automation could not initialize on this Mac (`Timed out while enabling automation mode`), so no automated UI pass is claimed.
-- VoiceOver, light-mode appearance, native footnote clicking, and the full manual release checklist remain future checks.
+- Swift 6: app, extension, core, CLI, and tests migrated module by module and passed. Globally forcing Swift 6 into ZIPFoundation 0.9.20 fails on its mutable globals; its declared Swift 5 mode is preserved, with no dependency edits or blanket concurrency suppressions.
+- Finder after migration: the installed universal Swift 6 app rendered the authored standalone SVG cover, including its embedded raster image and missing-image alternative text. The final HTML-root RTL fix passed native WebKit tests; installing that last revision and its Finder check are pending an unlocked Mac.
+- CLI: all seven generated EPUBs passed. JSON, repetition, image-only input, invalid options, and anonymous error output were checked.
+- VoiceOver, light-mode appearance, manual Finder footnote interaction, and the full release checklist remain future checks.
 - Older macOS and Intel execution have not been tested. macOS 12 is a deployment target pending the runtime matrix.
 
 
-Private-corpus preparation measurements on this Mac (macOS 27.0.1, Xcode 27.0):
+See [PERFORMANCE.md](PERFORMANCE.md) for the five-run Release baseline and reproducible synthetic scaling measurements. Older Xcode versions, including the declared 16.4 minimum, have not been exercised in this review.
 
-| Book | Chapters | Text characters | Rewritten images | Preparation |
-| --- | ---: | ---: | ---: | ---: |
-| Meditations | 37 | 326,847 | 3 | 0.27 s |
-| Tufti the Priestess | 47 | 299,382 | 49 | 0.18 s |
-| What Tufti Didn't Say | 40 | 326,963 | 0 | 0.24 s |
+## Runtime matrix
 
-These single-run timings cover extraction and HTML preparation, not Finder startup or total WebKit display latency. They are a baseline, not a performance guarantee.
+| Runtime | Architecture | Evidence | Status |
+| --- | --- | --- | --- |
+| macOS 27.0.1 | Apple silicon | Core/native suites, supplied and authored corpus, Finder samples, local signatures | Verified for the checks above |
+| macOS 27.0.1 | Intel | Universal compilation only; Rosetta is unavailable on this Mac | Execution pending |
+| macOS 12 | Apple silicon and Intel | App/extension deployment target and universal build only | Execution pending |
+| Other supported older macOS releases | Apple silicon and Intel | No runtime available in this review | Execution pending |
+
+Do not infer runtime support from deployment settings alone. Cross-version tests should record macOS build, Xcode version, architecture, corpus, and manual-check results.

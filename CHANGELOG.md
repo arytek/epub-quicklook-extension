@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Preserve encoded Unicode/literal-percent footnotes, inherited chapter language/direction, and reject encoded NUL paths before URL normalization.
+- Sanitize referenced SVG images, preserve local paint/use references, embed safe local images, and bound recursive/repeated embedding without modifying sources.
+- Reduce temporary rendering allocations and replace repeated text decoding with an encoding-aware XML entity scan.
+- Adopt Swift 6 for project modules while retaining ZIPFoundation’s declared language mode.
+- Add seven authored EPUB fixtures, deterministic URI mutations, native footnote and HTTP blocking checks, anonymous diagnostics, and reproducible performance benchmarks.
 - Resolve EPUB images relative to each chapter, including encoded and Unicode filenames.
 - Replace body slicing and regular-expression rewrites with bounded document parsing.
 - Preserve chapter order, unique anchors, cross-chapter footnotes, RTL text, and inline SVG references.

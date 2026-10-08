@@ -3,6 +3,8 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+export EPUB_FIXTURE_BOOKS_DIRECTORY="$repo_root/DerivedData/FixtureBooks"
+python3 "$repo_root/scripts/make-fixture-corpus.py" "$EPUB_FIXTURE_BOOKS_DIRECTORY"
 
 xcodebuild -project "$repo_root/EPUBQuickLookHost.xcodeproj" \
     -scheme EPUBQuickLookHost -configuration Debug \

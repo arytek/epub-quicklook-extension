@@ -47,7 +47,7 @@ If Xcode is installed somewhere else, set `DEVELOPER_DIR` to its `Contents/Devel
 
 - ZIP-based EPUBs and Apple-style EPUB directories.
 - Chapters, headings, tables, images, RTL text, and internal chapter/footnote links.
-- SVG content is supported within the restricted reader layout.
+- SVG content is supported within the restricted reader layout. Referenced SVG images are sanitized and made self-contained; embedded work is bounded and source files are preserved.
 - Book scripts, external links, remote resources, and publisher CSS are disabled. Missing images retain their alternative text.
 - DRM-encrypted chapters are reported clearly; use their authorized reading app.
 - Preview limits: 10,000 entries, 256 MiB expanded content, 16 MiB per chapter, 32 MiB generated HTML, and a 20-second preparation/load deadline. Larger books should be opened in a reading app.
@@ -68,6 +68,8 @@ This is a reading preview. Fixed-layout fidelity, embedded fonts, multimedia, an
 
 ## Development
 
+Our app, extension, core, CLI, and tests use Swift 6 language mode. ZIPFoundation uses the language mode declared by its own package.
+
 The standalone `EPUBPreviewCore` package owns parsing, bounded extraction, resource resolution, sanitization, and temporary-file lifetime. The extension handles native loading/error UI, cancellation, and offline WebKit rendering.
 
 ```sh
@@ -75,7 +77,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcrun swift test --package-path EPUBPreviewCore
 ```
 
-See [Testing](docs/TESTING.md), [Roadmap](docs/ROADMAP.md), and [Changelog](CHANGELOG.md) for validation, remaining improvements, and feature priorities.
+See [Testing](docs/TESTING.md), [Performance](docs/PERFORMANCE.md), [Roadmap](docs/ROADMAP.md), and [Changelog](CHANGELOG.md) for validation, remaining improvements, and feature priorities.
 
 ## Credits and license
 
