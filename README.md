@@ -6,7 +6,7 @@ Preview `.epub` books directly in Finder with **Space**. The extension shows the
 
 ## Reading a preview
 
-Expand **Contents** to jump to a chapter or section. EPUB 3 navigation and EPUB 2 NCX outlines retain their nesting; books without a usable outline use chapter headings or numbered chapters. **Back to contents** at the end returns to navigation.
+Click the native **Contents** button at the top of the preview to show or hide the outline and jump to a chapter or section. EPUB 3 navigation and EPUB 2 NCX outlines retain their nesting; books without a usable outline use chapter headings or numbered chapters. **Back to contents** at the end returns to navigation.
 
 Search controls are deferred after Finder keyboard input failed manual checks; they are not included in the current preview.
 

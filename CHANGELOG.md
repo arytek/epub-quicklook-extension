@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Replace the inline Contents trigger with a native Mac button.
 - Remove the Start reading link from the book header.
 - Accept the initial mouse click on preview content during activation.
 - Remove unusable search controls after manual Finder keyboard input checks.

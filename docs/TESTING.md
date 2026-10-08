@@ -98,3 +98,14 @@ The [EPUB specification](https://www.w3.org/TR/epub-33/) informs metadata, navig
 - Core: 45 tests passed, including the supplied private EPUBs. Native: 9 tests passed after removing the three search-specific tests and updating the toolbar layout expectation. Metadata, chapter/footnote navigation, offline resource blocking, readable completion, replacement, cancellation, and cleanup remain covered.
 - Expanding and collapsing Contents with forced layout took 0–1 ms in the latest run over the three private books. This isolates document layout and does not measure Finder's remote input delivery. In the final installed Finder preview, one coordinate click opened Contents and the next closed it; screenshots confirmed the state changes even when the remote accessibility tree lagged. The search toolbar and Start reading link were visibly absent.
 - Universal Release build and strict nested signature verification passed. The clean build was installed in `~/Applications`; only its extension remains registered. Temporary input fields, event diagnostics, and focus probes are absent from the final source/build. Private EPUB content and captures remain outside version control.
+
+
+## Contents response — 8 October 2026
+
+The owner reported that the inline Contents disclosure still took about two seconds to become visible. The earlier forced-layout measurement and screenshot checks did not establish click-to-visible latency in Finder.
+
+- Replaced the hosted HTML trigger with a native Mac Contents button. It updates its pressed state immediately and shows/hides the existing outline through fixed app-owned code in an isolated WebKit content world. Publisher scripts remain disabled. Standalone generated HTML retains its normal disclosure.
+- Back to contents reveals the outline before fragment navigation; loading, failure, replacement, and teardown reset the native control. Request/revision checks prevent stale callbacks from changing the current control state.
+- Native: 10 tests passed, including seven authored EPUBs and three private books. Checks cover the native button, open/close, chapter targets, the footer from a collapsed outline, narrow layout, publisher-script blocking, rapid clicks, replacement, and teardown. Core rendering is unchanged; its preceding 45-test result remains applicable.
+- The owner reopened the installed preview and confirmed that the contents appear immediately with the native button. This is physical Finder input validation, rather than programmatic disclosure toggling.
+- The final universal Release build and strict installed signatures passed; only the app in `~/Applications` remains registered. Local Contents timing logs measure action-handler-to-DOM completion, not complete input-to-paint latency, and contain no book content or query text.

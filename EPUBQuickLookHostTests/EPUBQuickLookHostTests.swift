@@ -22,7 +22,7 @@ final class EPUBQuickLookHostTests: XCTestCase {
         XCTAssertGreaterThan(provider.view.bounds.height, 0)
         XCTAssertEqual(webView.frame.width, provider.view.bounds.width)
         XCTAssertGreaterThan(webView.frame.height, 0)
-        XCTAssertEqual(webView.frame.height, provider.view.bounds.height)
+        XCTAssertLessThan(webView.frame.height, provider.view.bounds.height)
         XCTAssertEqual(webView.frame.minY, 0)
     }
 
@@ -289,11 +289,21 @@ final class EPUBQuickLookHostTests: XCTestCase {
         provider.view.layoutSubtreeIfNeeded()
         let fits = try await web.evaluateJavaScript("document.documentElement.scrollWidth <= document.documentElement.clientWidth") as? Bool
         XCTAssertEqual(fits, true)
+        let contents = try XCTUnwrap(provider.view.subviews.compactMap { $0 as? NSButton }.first)
+        XCTAssertTrue(contents.isEnabled)
+        XCTAssertEqual(contents.state, .off)
         let closed = try await web.evaluateJavaScript("document.querySelector('#book-contents').open") as? Bool
         XCTAssertEqual(closed, false)
-        _ = try await web.evaluateJavaScript("document.querySelector('#book-contents summary').click()")
-        let opened = try await web.evaluateJavaScript("document.querySelector('#book-contents').open") as? Bool
-        XCTAssertEqual(opened, true)
+        let summaryHidden = try await web.evaluateJavaScript("getComputedStyle(document.querySelector('#book-contents summary')).display === 'none'") as? Bool
+        XCTAssertEqual(summaryHidden, true)
+        contents.performClick(nil)
+        XCTAssertEqual(contents.state, .on)
+        try await waitForContents(true, in: web)
+        contents.performClick(nil)
+        XCTAssertEqual(contents.state, .off)
+        try await waitForContents(false, in: web)
+        contents.performClick(nil)
+        try await waitForContents(true, in: web)
         let index = try XCTUnwrap(web.url)
         _ = try await web.evaluateJavaScript("document.querySelector('#book-contents a').click()")
         for _ in 0..<20 {
@@ -302,12 +312,58 @@ final class EPUBQuickLookHostTests: XCTestCase {
         }
         XCTAssertEqual(web.url?.path, index.path)
         XCTAssertEqual(web.url?.fragment, "ch1-a0")
+        contents.performClick(nil)
+        try await waitForContents(false, in: web)
         _ = try await web.evaluateJavaScript("document.querySelector('footer a').click()")
         for _ in 0..<20 {
             if web.url?.fragment == "book-contents" { break }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         XCTAssertEqual(web.url?.fragment, "book-contents")
+        XCTAssertEqual(contents.state, .on)
+        try await waitForContents(true, in: web)
+        let executed = try await web.evaluateJavaScript("document.body.dataset.executed || 'no'") as? String
+        XCTAssertEqual(executed, "no")
+    }
+
+    @MainActor
+    private func waitForContents(_ open: Bool, in web: WKWebView) async throws {
+        for _ in 0..<50 {
+            let current = try await web.evaluateJavaScript("document.getElementById('book-contents').open") as? Bool
+            if current == open { return }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("Contents did not reach the requested state")
+    }
+
+    @MainActor
+    func testNativeContentsRapidToggleReplacementAndTeardown() async throws {
+        let book = try fixture()
+        defer { try? FileManager.default.removeItem(at: book) }
+        let provider = PreviewProvider()
+        let contents = try XCTUnwrap(provider.view.subviews.compactMap { $0 as? NSButton }.first)
+        XCTAssertFalse(contents.isEnabled)
+        let ready = expectation(description: "Contents control ready")
+        provider.preparePreviewOfFile(at: book) { error in XCTAssertNil(error); ready.fulfill() }
+        await fulfillment(of: [ready], timeout: 15)
+        let web = try XCTUnwrap(provider.view.subviews.compactMap { $0 as? WKWebView }.first)
+        contents.performClick(nil)
+        contents.performClick(nil)
+        contents.performClick(nil)
+        try await waitForContents(true, in: web)
+        XCTAssertEqual(contents.state, .on)
+        let replacement = expectation(description: "Replacement contents ready")
+        provider.preparePreviewOfFile(at: book) { error in XCTAssertNil(error); replacement.fulfill() }
+        XCTAssertFalse(contents.isEnabled)
+        XCTAssertEqual(contents.state, .off)
+        await fulfillment(of: [replacement], timeout: 15)
+        try await waitForContents(false, in: web)
+        XCTAssertTrue(contents.isEnabled)
+        contents.performClick(nil)
+        provider.viewDidDisappear()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertFalse(contents.isEnabled)
+        XCTAssertEqual(contents.state, .off)
     }
 
 }

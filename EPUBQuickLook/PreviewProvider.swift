@@ -10,11 +10,20 @@ private final class PreviewWebView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+@MainActor
+private final class ContentsButton: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 // Quick Look documents this callback as main-thread-only, but its Objective-C
 // protocol has no actor annotation. The conformance preserves AppKit isolation.
 @MainActor
 final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingController, WKNavigationDelegate {
     private var webView: WKWebView!
+    private let contentsButton = ContentsButton()
+    private var contentsReady = false
+    private var contentsOpen = false
+    private var contentsRevision = UUID()
     private let progress = NSProgressIndicator()
     private let status = NSTextField(wrappingLabelWithString: "Preparing EPUB…")
     private let log = Logger(subsystem: "arytek.EPUBQuickLookHost", category: "Preview")
@@ -37,6 +46,19 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         // Quick Look hosts this view remotely and can use its initial frame.
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 1_100))
         root.autoresizingMask = [.width, .height]
+        contentsButton.title = "Contents"
+        contentsButton.bezelStyle = .rounded
+        contentsButton.setButtonType(.pushOnPushOff)
+        contentsButton.imagePosition = .imageLeft
+        contentsButton.identifier = NSUserInterfaceItemIdentifier("preview-contents-button")
+        contentsButton.setAccessibilityLabel("Contents")
+        contentsButton.toolTip = "Show or hide the table of contents"
+        contentsButton.target = self
+        contentsButton.action = #selector(toggleContents(_:))
+        contentsButton.isEnabled = false
+        updateContentsButton()
+        root.addSubview(contentsButton)
+        contentsButton.translatesAutoresizingMaskIntoConstraints = false
         progress.style = .spinning
         status.alignment = .center
         status.font = .systemFont(ofSize: 16)
@@ -47,7 +69,10 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         NSLayoutConstraint.activate([
             webView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            webView.topAnchor.constraint(equalTo: root.topAnchor),
+            contentsButton.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
+            contentsButton.topAnchor.constraint(equalTo: root.topAnchor, constant: 8),
+            contentsButton.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -8),
+            webView.topAnchor.constraint(equalTo: contentsButton.bottomAnchor, constant: 8),
             webView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             progress.centerXAnchor.constraint(equalTo: root.centerXAnchor),
             progress.centerYAnchor.constraint(equalTo: root.centerYAnchor, constant: -24),
@@ -108,13 +133,35 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let navigation, navigation === self.navigation else { return }
-        webView.isHidden = false
-        progress.stopAnimation(nil)
-        progress.isHidden = true
-        status.isHidden = true
-        let elapsed = ProcessInfo.processInfo.systemUptime - preparationStartedAt
-        log.info("Preview loaded at \(webView.frame.width, privacy: .public)×\(webView.frame.height, privacy: .public) after \(elapsed, privacy: .public)s")
-        finish(nil)
+        let id = requestID
+        // Keep the standalone HTML disclosure intact. Only the hosted preview
+        // uses a native trigger, avoiding WebKit's remote mouse-event path.
+        webView.evaluateJavaScript("""
+        (() => {
+          const details = document.getElementById('book-contents');
+          if (!details) return false;
+          const style = document.createElement('style');
+          style.textContent = '#book-contents > summary { display: none; } #book-contents:not([open]) { display: none; }';
+          document.head.appendChild(style);
+          details.open = false;
+          return true;
+        })()
+        """, in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, self.requestID == id, navigation === self.navigation else { return }
+            guard case .success(let configured) = result, configured as? Bool == true else {
+                self.fail(EPUBParseError.malformedChapter)
+                return
+            }
+            self.contentsReady = true
+            self.contentsButton.isEnabled = true
+            self.webView.isHidden = false
+            self.progress.stopAnimation(nil)
+            self.progress.isHidden = true
+            self.status.isHidden = true
+            let elapsed = ProcessInfo.processInfo.systemUptime - self.preparationStartedAt
+            self.log.info("Preview loaded at \(self.webView.frame.width, privacy: .public)×\(self.webView.frame.height, privacy: .public) after \(elapsed, privacy: .public)s")
+            self.finish(nil)
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -139,12 +186,74 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
             decisionHandler(.cancel)
             return
         }
-        decisionHandler(.allow)
+        if url.fragment == "book-contents", contentsReady {
+            // The footer must reveal the hidden outline before its fragment
+            // navigation scrolls to it.
+            setContents(open: true, reveal: false) { success in
+                decisionHandler(success ? .allow : .cancel)
+            }
+        } else {
+            decisionHandler(.allow)
+        }
     }
 
     override func viewDidDisappear() {
         super.viewDidDisappear()
         cancelCurrent()
+    }
+
+    @objc private func toggleContents(_ sender: NSButton) {
+        setContents(open: sender.state == .on, reveal: true)
+    }
+
+    private func updateContentsButton() {
+        contentsButton.state = contentsOpen ? .on : .off
+        contentsButton.image = NSImage(systemSymbolName: contentsOpen ? "chevron.down" : "chevron.right",
+                                       accessibilityDescription: nil)
+    }
+
+    private func setContents(open: Bool, reveal: Bool, completion: ((Bool) -> Void)? = nil) {
+        guard contentsReady else { completion?(false); return }
+        let previous = contentsOpen
+        contentsOpen = open
+        updateContentsButton()
+        let id = requestID
+        let revision = UUID()
+        contentsRevision = revision
+        let started = ProcessInfo.processInfo.systemUptime
+        // Only app-owned code runs, in an isolated world. Arguments are passed
+        // as data; publisher JavaScript stays disabled.
+        webView.callAsyncJavaScript("""
+        const details = document.getElementById('book-contents');
+        if (!details) return false;
+        details.open = open;
+        if (open && reveal) details.scrollIntoView({block: 'start'});
+        void details.offsetHeight;
+        return details.open === open;
+        """, arguments: ["open": open, "reveal": reveal], in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, self.requestID == id, self.contentsRevision == revision else {
+                completion?(false)
+                return
+            }
+            let success: Bool
+            if case .success(let value) = result { success = value as? Bool == true }
+            else { success = false }
+            if !success {
+                self.contentsOpen = previous
+                self.updateContentsButton()
+            }
+            let elapsed = (ProcessInfo.processInfo.systemUptime - started) * 1_000
+            self.log.info("Contents update completed after \(elapsed, privacy: .public) ms; success=\(success, privacy: .public)")
+            completion?(success)
+        }
+    }
+
+    private func resetContents() {
+        contentsRevision = UUID()
+        contentsReady = false
+        contentsOpen = false
+        contentsButton.isEnabled = false
+        updateContentsButton()
     }
 
     private func finish(_ error: Error?) {
@@ -158,6 +267,7 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
     }
 
     private func fail(_ error: Error) {
+        resetContents()
         log.error("EPUB preparation failed: \(error.localizedDescription, privacy: .private)")
         worker?.cancel()
         webView.stopLoading()
@@ -175,6 +285,7 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
     }
 
     private func cancelCurrent() {
+        resetContents()
         requestID = UUID()
         worker?.cancel()
         preparation?.cancel()
