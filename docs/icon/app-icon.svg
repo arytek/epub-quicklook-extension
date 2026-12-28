@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0704A"/><stop offset="1" stop-color="#B5321B"/></linearGradient>
+    <linearGradient id="leftPage" x1="0" x2="1"><stop offset=".7" stop-color="#FFF9EE"/><stop offset="1" stop-color="#F3DEC2"/></linearGradient>
+    <linearGradient id="rightPage" x1="0" x2="1"><stop offset="0" stop-color="#EFD2B0"/><stop offset=".3" stop-color="#FCEBD3"/></linearGradient>
+    <linearGradient id="keyTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFCF5"/><stop offset="1" stop-color="#FBEBD4"/></linearGradient>
+    <filter id="soft" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="15"/></filter>
+  </defs>
+  <rect x="100" y="112" width="824" height="824" rx="186" fill="#000" opacity=".28" filter="url(#soft)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#background)"/>
+  <g>
+    <path d="M222 284 V562 C330 540 440 552 512 610 C584 552 694 540 802 562 V284 Z" fill="#4A0F05" opacity=".5" transform="translate(0 16)" filter="url(#soft)"/>
+    <path d="M238 278 H786 A16 16 0 0 1 802 294 V562 C694 540 584 552 512 610 C440 552 330 540 222 562 V294 A16 16 0 0 1 238 278 Z" fill="#6E1B0D"/>
+    <path d="M512 292 C446 236 338 226 250 250 V524 C338 500 446 510 512 566 Z" fill="url(#leftPage)"/>
+    <path d="M512 292 C578 236 686 226 774 250 V524 C686 500 578 510 512 566 Z" fill="url(#rightPage)"/>
+    <g fill="none" stroke="#C9512F" stroke-opacity=".55" stroke-width="22" stroke-linecap="round">
+      <path d="M306 320 C368 312 420 324 460 346 M718 320 C656 312 604 324 564 346"/>
+      <path d="M306 382 C368 374 420 386 460 408 M718 382 C656 374 604 386 564 408"/>
+      <path d="M306 444 C368 436 420 448 460 470 M718 444 C656 436 604 448 564 470"/>
+    </g>
+    <rect x="212" y="700" width="600" height="132" rx="44" fill="#4A0F05" opacity=".55" filter="url(#soft)"/>
+    <rect x="212" y="682" width="600" height="138" rx="44" fill="#D9B892"/>
+    <rect x="212" y="654" width="600" height="138" rx="44" fill="url(#keyTop)"/>
+    <path d="M424 700 V744 H600 V700" fill="none" stroke="#B8341C" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

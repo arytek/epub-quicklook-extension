@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add an app icon.
 - Show why a book can't be previewed instead of Finder's generic icon.
 - Keep previewing a book when a chapter is missing or damaged, with a short note in its place. Reading order entries that don't match a file are skipped.
 - Replace the inline Contents trigger with a native Mac button.
