@@ -216,6 +216,59 @@ final class EPUBPreviewCoreTests: XCTestCase {
         XCTAssertThrowsError(try prepared()) { XCTAssertEqual($0 as? EPUBParseError, .malformedPackage) }
     }
 
+    func testUnlistedSpineEntryIsSkipped() throws {
+        try makeBook()
+        let url = book.appendingPathComponent("OPS/book.opf")
+        let opf = try String(contentsOf: url, encoding: .utf8)
+        try opf.replacingOccurrences(of: "<spine>", with: "<spine><itemref idref='missing'/><itemref/>").write(to: url, atomically: true, encoding: .utf8)
+        let preview = try prepared()
+        defer { preview.cleanup() }
+        XCTAssertEqual(preview.chapterCount, 1)
+        XCTAssertTrue(try String(contentsOf: preview.indexURL, encoding: .utf8).contains("Chapter one"))
+    }
+
+    func testDamagedChaptersShowANoteAndKeepTheRest() throws {
+        let deep = String(repeating: "<div>", count: 260) + "<p id='lost'>Deep fixture</p>" + String(repeating: "</div>", count: 260)
+        let damage: [(String, () throws -> Void)] = [
+            ("missing", { try FileManager.default.removeItem(at: self.book.appendingPathComponent("OPS/Text/two.xhtml")) }),
+            ("entities", { try self.write("OPS/Text/two.xhtml", "<!DOCTYPE html [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><html><body><p id='lost'>&x;</p></body></html>") }),
+            ("deep", { try self.write("OPS/Text/two.xhtml", "<html><body>\(deep)</body></html>") })
+        ]
+        for (name, apply) in damage {
+            try makeBook([("Text/one.xhtml", "<p>First fixture</p><a href='two.xhtml'>Next</a><a href='two.xhtml#lost'>Lost</a>"),
+                          ("Text/two.xhtml", "<p>Second fixture</p>"), ("Text/three.xhtml", "<p>Third fixture</p>")])
+            try apply()
+            let preview = try prepared()
+            defer { preview.cleanup() }
+            let html = try String(contentsOf: preview.indexURL, encoding: .utf8)
+            XCTAssertEqual(preview.chapterCount, 3, name)
+            XCTAssertEqual(preview.unreadableChapterCount, 1, name)
+            let sections = try nodes(html, "//*[local-name()='section']").map { $0.stringValue ?? "" }
+            XCTAssertEqual(sections.count, 3, name)
+            XCTAssertTrue(sections[0].contains("First fixture") && sections[2].contains("Third fixture"), name)
+            XCTAssertEqual(sections[1], "This chapter is missing or damaged and can’t be shown.", name)
+            // The chapter link reaches the note; a link inside the lost chapter goes nowhere.
+            XCTAssertEqual(try nodes(html, "//*[local-name()='section']//*[local-name()='a']/@href").compactMap(\.stringValue), ["#ch1"], name)
+        }
+    }
+
+    func testBookWithOnlyDamagedChaptersFails() throws {
+        try makeBook([("Text/one.xhtml", "<p>One</p>"), ("Text/two.xhtml", "<p>Two</p>")])
+        try FileManager.default.removeItem(at: book.appendingPathComponent("OPS/Text"))
+        XCTAssertThrowsError(try prepared()) { XCTAssertEqual($0 as? EPUBParseError, .malformedChapter) }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: scratch.appendingPathComponent("previews").path), [])
+    }
+
+    func testDamagedChapterDoesNotHideUnsafeOrEncryptedOnes() throws {
+        try makeBook([("Text/one.xhtml", "<p>One</p>"), ("Text/two.xhtml", "<p>Two</p>")])
+        try FileManager.default.removeItem(at: book.appendingPathComponent("OPS/Text/one.xhtml"))
+        XCTAssertThrowsError(try prepared(EPUBParser(limits: PreviewLimits(maximumChapterBytes: 10)))) { XCTAssertEqual($0 as? EPUBParseError, .tooLarge) }
+        try write("META-INF/encryption.xml", "<encryption><EncryptedData><CipherData><CipherReference URI='OPS/Text/two.xhtml'/></CipherData></EncryptedData></encryption>")
+        XCTAssertThrowsError(try prepared()) { XCTAssertEqual($0 as? EPUBParseError, .encrypted) }
+        try write("OPS/book.opf", "<package><manifest><item id='a' href='Text/one.xhtml'/><item id='b' href='../../outside.xhtml'/></manifest><spine><itemref idref='a'/><itemref idref='b'/></spine></package>")
+        XCTAssertThrowsError(try prepared()) { XCTAssertEqual($0 as? EPUBParseError, .unsafePath) }
+    }
+
     func testEncryptedChaptersAreReported() throws {
         try makeBook()
         try write("META-INF/encryption.xml", "<encryption><EncryptedData><CipherData><CipherReference URI='OPS/Text/one.xhtml'/></CipherData></EncryptedData></encryption>")

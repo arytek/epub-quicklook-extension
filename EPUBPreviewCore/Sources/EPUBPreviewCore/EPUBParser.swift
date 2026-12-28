@@ -26,7 +26,7 @@ public struct EPUBParser: Sendable {
                 let extractionEnd = ProcessInfo.processInfo.systemUptime
                 let package = try parse(at: extracted, budget: budget)
                 let packageEnd = ProcessInfo.processInfo.systemUptime
-                let html = try HTMLRenderer.render(package, budget: budget)
+                let (html, unreadableChapters) = try HTMLRenderer.render(package, budget: budget)
                 let renderingEnd = ProcessInfo.processInfo.systemUptime
                 try budget.check()
                 let index = workspace.url.appendingPathComponent("preview.html")
@@ -36,7 +36,8 @@ public struct EPUBParser: Sendable {
                 let metrics = PreviewMetrics(extractionSeconds: extractionEnd - extractionStart,
                     packageSeconds: packageEnd - extractionEnd, renderingSeconds: renderingEnd - packageEnd,
                     writingSeconds: end - renderingEnd, totalSeconds: end - start, htmlBytes: html.utf8.count)
-                return PreparedPreview(workspace: workspace, indexURL: index, chapterCount: package.chapters.count, metrics: metrics)
+                return PreparedPreview(workspace: workspace, indexURL: index, chapterCount: package.chapters.count,
+                    unreadableChapterCount: unreadableChapters, metrics: metrics)
             } catch {
                 workspace.cleanup()
                 throw error
@@ -49,7 +50,7 @@ public struct EPUBParser: Sendable {
     }
 
     public func buildSingleHTML(from package: EPUBPackage) throws -> (html: String, baseURL: URL) {
-        let html = try HTMLRenderer.render(package, budget: PreviewBudget(limits: limits))
+        let html = try HTMLRenderer.render(package, budget: PreviewBudget(limits: limits)).html
         return (html, package.extractionRoot)
     }
 
@@ -207,8 +208,9 @@ public struct EPUBParser: Sendable {
         var chapters: [EPUBChapter] = []
         for case let node as XMLElement in nodes {
             try budget.check()
+            // Skip entries that name no file; the rest of the book is still readable.
             guard let id = node.attribute(forName: "idref")?.stringValue,
-                  let item = manifest[id] else { throw EPUBParseError.malformedPackage }
+                  let item = manifest[id] else { continue }
             let chapterURL = try resolver.resolve(item.href, relativeTo: url)
             let supportedMedia = ["application/xhtml+xml", "text/html", "image/svg+xml"]
             if supportedMedia.contains(item.media) || ["xhtml", "html", "htm", "svg"].contains(chapterURL.pathExtension.lowercased()) {

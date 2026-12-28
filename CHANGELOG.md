@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep previewing a book when a chapter is missing or damaged, with a short note in its place. Reading order entries that don't match a file are skipped.
 - Replace the inline Contents trigger with a native Mac button.
 - Remove the Start reading link from the book header.
 - Accept the initial mouse click on preview content during activation.

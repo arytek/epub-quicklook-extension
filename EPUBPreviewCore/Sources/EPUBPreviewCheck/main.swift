@@ -6,6 +6,7 @@ struct CheckResult: Encodable {
     let book: String
     let sample: Int
     let chapters: Int?
+    let unreadableChapters: Int?
     let textCharacters: Int?
     let imageReferences: Int?
     let metrics: PreviewMetrics?
@@ -75,18 +76,19 @@ for (index, path) in paths.enumerated() {
             }
             let verification = ProcessInfo.processInfo.systemUptime - start
             let peak = peakResidentBytes()
-            results.append(CheckResult(book: label, sample: sample, chapters: preview.chapterCount,
+            results.append(CheckResult(book: label, sample: sample, chapters: preview.chapterCount, unreadableChapters: preview.unreadableChapterCount,
                 textCharacters: text.count, imageReferences: images.count, metrics: preview.metrics,
                 verificationSeconds: verification, preparationProcessPeakResidentBytes: preparationPeak,
                 processPeakResidentBytes: peak, error: nil))
             if !json {
-                print("PASS \(label): \(preview.chapterCount) chapters, \(text.count) text characters, \(images.count) image references, \(String(format: "%.3f", preview.metrics.totalSeconds))s preparation")
+                let unreadable = preview.unreadableChapterCount == 0 ? "" : " (\(preview.unreadableChapterCount) unreadable)"
+                print("PASS \(label): \(preview.chapterCount) chapters\(unreadable), \(text.count) text characters, \(images.count) image references, \(String(format: "%.3f", preview.metrics.totalSeconds))s preparation")
             }
         } catch {
             // Anonymous reports never include Foundation's path-bearing error messages.
             let message = anonymous ? ((error as? EPUBParseError)?.localizedDescription
                 ?? "Preparation failed (\((error as NSError).domain), \((error as NSError).code)).") : error.localizedDescription
-            results.append(CheckResult(book: label, sample: sample, chapters: nil, textCharacters: nil,
+            results.append(CheckResult(book: label, sample: sample, chapters: nil, unreadableChapters: nil, textCharacters: nil,
                 imageReferences: nil, metrics: nil, verificationSeconds: nil, preparationProcessPeakResidentBytes: nil,
                 processPeakResidentBytes: nil, error: message))
             if !json { print("FAIL \(label): \(message)") }

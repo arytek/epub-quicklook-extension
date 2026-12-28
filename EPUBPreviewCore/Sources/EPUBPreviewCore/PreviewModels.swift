@@ -56,12 +56,15 @@ public struct PreparedPreview: Sendable {
     public var workspaceURL: URL { workspace.url }
     public let indexURL: URL
     public let chapterCount: Int
+    /// Chapters shown as a short note because their file is missing or damaged.
+    public let unreadableChapterCount: Int
     public let metrics: PreviewMetrics
 
-    init(workspace: PreviewWorkspace, indexURL: URL, chapterCount: Int, metrics: PreviewMetrics) {
+    init(workspace: PreviewWorkspace, indexURL: URL, chapterCount: Int, unreadableChapterCount: Int, metrics: PreviewMetrics) {
         self.workspace = workspace
         self.indexURL = indexURL
         self.chapterCount = chapterCount
+        self.unreadableChapterCount = unreadableChapterCount
         self.metrics = metrics
     }
 
