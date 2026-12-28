@@ -1,0 +1,27 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    env:
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: xcodebuild -version
+      - name: Test parser and renderer
+        run: xcrun swift test --package-path EPUBPreviewCore
+      - name: Test preview lifecycle
+        run: ./scripts/test-preview.sh
+      - name: Check authored EPUB archives
+        run: xcrun swift run --package-path EPUBPreviewCore epub-preview-check --anonymous DerivedData/FixtureBooks/*.epub
+      - name: Build and verify universal local app
+        run: ./scripts/build-local.sh

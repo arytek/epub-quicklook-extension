@@ -7,7 +7,5 @@
     <key>com.apple.security.network.client</key><true/>
     <!-- Finder-selected item; conservative read-only is enough -->
     <key>com.apple.security.files.user-selected.read-only</key><true/>
-    <!-- (Optional but convenient while testing files in Downloads) -->
-    <key>com.apple.security.files.downloads.read-only</key><true/>
 </dict>
 </plist>
