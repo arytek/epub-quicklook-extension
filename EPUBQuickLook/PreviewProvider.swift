@@ -26,7 +26,7 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
     private var contentsRevision = UUID()
     private let progress = NSProgressIndicator()
     private let status = NSTextField(wrappingLabelWithString: "Preparing EPUB…")
-    private let log = Logger(subsystem: "arytek.EPUBQuickLookHost", category: "Preview")
+    private let log = Logger(subsystem: "arytek.BookPeek", category: "Preview")
     private var requestID = UUID()
     private var worker: Task<PreparedPreview, Error>?
     private var preparation: Task<Void, Never>?

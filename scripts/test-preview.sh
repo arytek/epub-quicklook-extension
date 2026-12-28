@@ -11,7 +11,7 @@ xcodebuild -project "$repo_root/EPUBQuickLookHost.xcodeproj" \
     -destination 'platform=macOS' -derivedDataPath "$repo_root/DerivedData" \
     CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build-for-testing
 
-host_path="$repo_root/DerivedData/Build/Products/Debug/EPUBQuickLookHost.app"
+host_path="$repo_root/DerivedData/Build/Products/Debug/BookPeek.app"
 # Invoke Xcode's runner directly; xcrun can strip the debug library environment.
 # This tests the real controller without launching Finder or an XCTest host UI.
 export DYLD_LIBRARY_PATH="$host_path/Contents/MacOS${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"

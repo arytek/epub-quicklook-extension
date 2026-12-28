@@ -53,7 +53,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		9FC82D4E2E5EB91D001561F0 /* EPUBQuickLookHost.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EPUBQuickLookHost.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9FC82D4E2E5EB91D001561F0 /* BookPeek.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BookPeek.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9FC82D5C2E5EB91F001561F0 /* EPUBQuickLookHostTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EPUBQuickLookHostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9FC82D662E5EB91F001561F0 /* EPUBQuickLookHostUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EPUBQuickLookHostUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9FC82D7D2E5EBF4D001561F0 /* EPUBQuickLook.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EPUBQuickLook.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -148,7 +148,7 @@
 		9FC82D4F2E5EB91D001561F0 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				9FC82D4E2E5EB91D001561F0 /* EPUBQuickLookHost.app */,
+				9FC82D4E2E5EB91D001561F0 /* BookPeek.app */,
 				9FC82D5C2E5EB91F001561F0 /* EPUBQuickLookHostTests.xctest */,
 				9FC82D662E5EB91F001561F0 /* EPUBQuickLookHostUITests.xctest */,
 				9FC82D7D2E5EBF4D001561F0 /* EPUBQuickLook.appex */,
@@ -188,7 +188,7 @@
 			packageProductDependencies = (
 			);
 			productName = EPUBQuickLookHost;
-			productReference = 9FC82D4E2E5EB91D001561F0 /* EPUBQuickLookHost.app */;
+			productReference = 9FC82D4E2E5EB91D001561F0 /* BookPeek.app */;
 			productType = "com.apple.product-type.application";
 		};
 		9FC82D5B2E5EB91F001561F0 /* EPUBQuickLookHostTests */ = {
@@ -539,8 +539,8 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = arytek.EPUBQuickLookHost;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = arytek.BookPeek;
+				PRODUCT_NAME = BookPeek;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 			};
@@ -566,8 +566,8 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = arytek.EPUBQuickLookHost;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = arytek.BookPeek;
+				PRODUCT_NAME = BookPeek;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 			};
@@ -583,11 +583,11 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = arytek.EPUBQuickLookHostTests;
+				PRODUCT_BUNDLE_IDENTIFIER = arytek.BookPeekTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EPUBQuickLookHost.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/EPUBQuickLookHost";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BookPeek.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/BookPeek";
 			};
 			name = Debug;
 		};
@@ -601,11 +601,11 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = arytek.EPUBQuickLookHostTests;
+				PRODUCT_BUNDLE_IDENTIFIER = arytek.BookPeekTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EPUBQuickLookHost.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/EPUBQuickLookHost";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BookPeek.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/BookPeek";
 			};
 			name = Release;
 		};
@@ -617,7 +617,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = arytek.EPUBQuickLookHostUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = arytek.BookPeekUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
@@ -633,7 +633,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = arytek.EPUBQuickLookHostUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = arytek.BookPeekUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
@@ -651,7 +651,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = EPUBQuickLook/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = EPUBQuickLook;
+				INFOPLIST_KEY_CFBundleDisplayName = BookPeek;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -660,7 +660,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = arytek.EPUBQuickLookHost.EPUBQuickLook;
+				PRODUCT_BUNDLE_IDENTIFIER = arytek.BookPeek.QuickLook;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -678,7 +678,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = EPUBQuickLook/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = EPUBQuickLook;
+				INFOPLIST_KEY_CFBundleDisplayName = BookPeek;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -687,7 +687,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = arytek.EPUBQuickLookHost.EPUBQuickLook;
+				PRODUCT_BUNDLE_IDENTIFIER = arytek.BookPeek.QuickLook;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;

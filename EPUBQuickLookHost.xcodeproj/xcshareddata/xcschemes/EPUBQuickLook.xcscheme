@@ -31,7 +31,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "9FC82D4D2E5EB91D001561F0"
-               BuildableName = "EPUBQuickLookHost.app"
+               BuildableName = "BookPeek.app"
                BlueprintName = "EPUBQuickLookHost"
                ReferencedContainer = "container:EPUBQuickLookHost.xcodeproj">
             </BuildableReference>
@@ -60,7 +60,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "9FC82D4D2E5EB91D001561F0"
-            BuildableName = "EPUBQuickLookHost.app"
+            BuildableName = "BookPeek.app"
             BlueprintName = "EPUBQuickLookHost"
             ReferencedContainer = "container:EPUBQuickLookHost.xcodeproj">
          </BuildableReference>
@@ -79,7 +79,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "9FC82D4D2E5EB91D001561F0"
-            BuildableName = "EPUBQuickLookHost.app"
+            BuildableName = "BookPeek.app"
             BlueprintName = "EPUBQuickLookHost"
             ReferencedContainer = "container:EPUBQuickLookHost.xcodeproj">
          </BuildableReference>
