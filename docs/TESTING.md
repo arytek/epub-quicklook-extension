@@ -1,4 +1,4 @@
-# Testing EPUB Quick Look
+# Testing BookPeek
 
 ## Automated checks
 

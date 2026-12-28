@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Rename the app to BookPeek, with new bundle IDs. macOS treats it as a new app, so delete any older copy named EPUBQuickLookHost and check that BookPeek is enabled in your Quick Look extension settings.
 - Add an app icon.
 - Show why a book can't be previewed instead of Finder's generic icon.
 - Keep previewing a book when a chapter is missing or damaged, with a short note in its place. Reading order entries that don't match a file are skipped.

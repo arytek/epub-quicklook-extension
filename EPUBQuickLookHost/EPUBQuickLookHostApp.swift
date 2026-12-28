@@ -12,20 +12,20 @@ struct EPUBQuickLookHostApp: App {
 struct ContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Label("EPUB Quick Look", systemImage: "book.closed")
+            Label("BookPeek", systemImage: "book.closed")
                 .font(.largeTitle)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("EPUB Quick Look")
+                .accessibilityLabel("BookPeek")
                 .accessibilityIdentifier("setup-title")
-            Text("Preview books directly in Finder.")
+            Text("EPUB previews for Finder.")
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 14) {
                 Label("Keep this app in Applications and open it once.", systemImage: "1.circle")
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Keep this app in Applications and open it once.")
-                Label("Enable EPUBQuickLook in your Mac’s Quick Look extension settings.", systemImage: "2.circle")
+                Label("Enable BookPeek in your Mac’s Quick Look extension settings.", systemImage: "2.circle")
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Enable EPUBQuickLook in your Mac’s Quick Look extension settings.")
+                    .accessibilityLabel("Enable BookPeek in your Mac’s Quick Look extension settings.")
                 Label("Select an EPUB in Finder and press Space.", systemImage: "3.circle")
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Select an EPUB in Finder and press Space.")

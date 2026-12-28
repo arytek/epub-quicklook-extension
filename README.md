@@ -1,6 +1,6 @@
-# EPUB Quick Look
+# BookPeek
 
-Preview `.epub` books directly in Finder with **Space**. The extension shows the book’s title, authors, language, and declared cover, with a collapsible table of contents. Chapters remain in reading order, local images and internal footnotes work offline, and the layout follows your Mac’s light or dark appearance.
+**EPUB previews for Finder.** Preview `.epub` books directly in Finder with **Space**. The extension shows the book’s title, authors, language, and declared cover, with a collapsible table of contents. Chapters remain in reading order, local images and internal footnotes work offline, and the layout follows your Mac’s light or dark appearance.
 
 ![Preview](docs/screenshot.png)
 
@@ -33,10 +33,10 @@ A paid Apple Developer membership is **not required** to build and run locally. 
    git clone https://github.com/arytek/epub-quicklook-extension.git
    cd epub-quicklook-extension
    ```
-2. Open `EPUBQuickLookHost.xcodeproj`. Allow Swift Package Manager to resolve dependencies.
+2. Open `EPUBQuickLookHost.xcodeproj`. Allow Swift Package Manager to resolve dependencies. The project and schemes keep the original EPUBQuickLook names.
 3. Choose the **EPUBQuickLookHost** scheme and **My Mac**, then build and run. Keep both targets set to **Sign to Run Locally**; no team is needed.
-4. For a persistent installation, build Release, reveal `EPUBQuickLookHost.app` under Products, and copy it to `/Applications` or `~/Applications`. Open the installed app once. Keep the app there: it contains the extension.
-5. Enable **EPUBQuickLook** in your Mac’s Quick Look extension settings. On recent macOS versions this is **System Settings → General → Login Items & Extensions → Quick Look**. Older versions place Extensions elsewhere; search Settings for “Extensions”. [Apple’s settings guide](https://support.apple.com/en-au/guide/mac-help/-mtusr003/mac) describes the current location.
+4. For a persistent installation, build Release, reveal `BookPeek.app` under Products, and copy it to `/Applications` or `~/Applications`. Open the installed app once. Keep the app there: it contains the extension.
+5. Enable **BookPeek** in your Mac’s Quick Look extension settings. On recent macOS versions this is **System Settings → General → Login Items & Extensions → Quick Look**. Older versions place Extensions elsewhere; search Settings for “Extensions”. [Apple’s settings guide](https://support.apple.com/en-au/guide/mac-help/-mtusr003/mac) describes the current location.
 6. Select an EPUB in Finder and press **Space**. The host window can be closed after setup.
 
 ### Build from Terminal
@@ -65,15 +65,15 @@ This is a reading preview. Fixed-layout fidelity, embedded fonts, multimedia, an
 
 ## Troubleshooting
 
-- **Extension absent:** confirm that the installed host app contains `Contents/PlugIns/EPUBQuickLook.appex`, open the host once, and check the extension toggle. To inspect registration without changing it:
+- **Extension absent:** confirm that the installed `BookPeek.app` contains `Contents/PlugIns/EPUBQuickLook.appex`, open the host once, and check the extension toggle. To inspect registration without changing it:
   ```sh
-  pluginkit -m -A -D -p com.apple.quicklook.preview | rg EPUBQuickLook
+  pluginkit -m -A -D -p com.apple.quicklook.preview | rg BookPeek
   ```
-  Use `grep EPUBQuickLook` if `rg` is not installed. Multiple copies may point to an old build; keep one persistent installed app and run it again after updating. `pluginkit -m -v -i arytek.EPUBQuickLookHost.EPUBQuickLook` shows the selected copy’s path. A `!` prefix means debugger use; `+` means normal enabled use.
+  Use `grep BookPeek` if `rg` is not installed. Multiple copies may point to an old build; keep one persistent installed app and run it again after updating. `pluginkit -m -v -i arytek.BookPeek.QuickLook` shows the selected copy’s path. A `!` prefix means debugger use; `+` means normal enabled use.
 - **Package download fails:** ZIPFoundation is public and does not require a GitHub token. Verify internet/proxy access to GitHub, then use Xcode’s **File → Packages → Resolve Package Versions**. Package versions are locked in both the Xcode workspace and `EPUBPreviewCore/Package.resolved`.
 - **Switching from an older development signature:** macOS may ask whether the local build can access the extension’s existing app data. Review and allow that prompt if you want to keep using the old container. Until it is answered, the extension can wait before its preview code starts. A paid developer account is not needed for this local build.
 - **Signing asks for a team:** use the committed local-signing settings, or the Terminal script. Developer ID export is a separate release workflow.
-- **Preview fails or stays blank:** try another DRM-free EPUB and see [Testing](docs/TESTING.md). Error and timing logs use subsystem `arytek.EPUBQuickLookHost`, category `Preview`; file paths are logged privately. Include your macOS/Xcode versions and a redistributable sample when reporting a bug.
+- **Preview fails or stays blank:** try another DRM-free EPUB and see [Testing](docs/TESTING.md). Error and timing logs use subsystem `arytek.BookPeek`, category `Preview`; file paths are logged privately. Include your macOS/Xcode versions and a redistributable sample when reporting a bug.
 
 ## Development
 
