@@ -58,7 +58,7 @@ If Xcode is installed somewhere else, set `DEVELOPER_DIR` to its `Contents/Devel
 - SVG content is supported within the restricted reader layout. Referenced SVG images are sanitized and made self-contained; embedded work is bounded and source files are preserved.
 - Book scripts, external links, remote resources, and publisher CSS are disabled. Missing images retain their alternative text.
 - Missing or damaged chapters show a short note, and the rest of the book stays readable.
-- DRM-encrypted chapters are reported clearly; use their authorized reading app.
+- If a book can't be previewed, such as one with DRM-encrypted chapters, the preview shows the reason. Open encrypted books in their authorized reading app.
 - Preview limits: 10,000 entries, 256 MiB expanded content, 16 MiB per chapter, 32 MiB generated HTML, and a 20-second preparation/load deadline. Larger books should be opened in a reading app.
 
 This is a reading preview. Fixed-layout fidelity, embedded fonts, multimedia, and interactive EPUB features are outside the current scope.

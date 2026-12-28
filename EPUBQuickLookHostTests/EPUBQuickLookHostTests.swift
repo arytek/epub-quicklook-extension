@@ -127,6 +127,52 @@ final class EPUBQuickLookHostTests: XCTestCase {
     }
 
     @MainActor
+    func testRejectedBooksShowTheReasonAndRecover() async throws {
+        let encrypted = try fixture()
+        let damaged = FileManager.default.temporaryDirectory.appendingPathComponent("EPUBDamaged-\(UUID()).epub")
+        let readable = try fixture()
+        defer { for url in [encrypted, damaged, readable] { try? FileManager.default.removeItem(at: url) } }
+        try FileManager.default.createDirectory(at: encrypted.appendingPathComponent("META-INF"), withIntermediateDirectories: true)
+        try "<encryption><EncryptedData><CipherData><CipherReference URI='one.xhtml'/></CipherData></EncryptedData></encryption>"
+            .write(to: encrypted.appendingPathComponent("META-INF/encryption.xml"), atomically: true, encoding: .utf8)
+        try Data("not a ZIP archive".utf8).write(to: damaged)
+
+        let provider = PreviewProvider()
+        func open(_ book: URL) async {
+            let finished = expectation(description: "Preview finished")
+            var calls = 0
+            provider.preparePreviewOfFile(at: book) { error in
+                calls += 1
+                // An error here would make Quick Look hide the message.
+                XCTAssertNil(error)
+                finished.fulfill()
+            }
+            await fulfillment(of: [finished], timeout: 15)
+            XCTAssertEqual(calls, 1)
+        }
+        let webView = try XCTUnwrap(provider.view.subviews.compactMap { $0 as? WKWebView }.first)
+        let button = try XCTUnwrap(provider.view.subviews.compactMap { $0 as? NSButton }.first)
+        let message = try XCTUnwrap(provider.view.subviews.compactMap { $0 as? NSTextField }.first)
+        for (book, reason) in [(encrypted, "This book contains encrypted chapters. Open it in its authorized reading app."),
+                               (damaged, "The EPUB archive is damaged or contains unsupported file entries.")] {
+            await open(book)
+            XCTAssertEqual(message.stringValue, reason)
+            XCTAssertFalse(message.isHidden)
+            XCTAssertTrue(webView.isHidden)
+            XCTAssertTrue(button.isHidden)
+            // The message must also fit Finder's narrow preview pane.
+            provider.view.frame = NSRect(x: 0, y: 0, width: 260, height: 170)
+            provider.view.layoutSubtreeIfNeeded()
+            XCTAssertTrue(provider.view.bounds.contains(message.frame), "\(message.frame)")
+        }
+        await open(readable)
+        XCTAssertTrue(message.isHidden)
+        XCTAssertFalse(webView.isHidden)
+        XCTAssertFalse(button.isHidden)
+        provider.viewDidDisappear()
+    }
+
+    @MainActor
     func testReplacementCancelsPreviousRequest() async throws {
         let book = try fixture()
         defer { try? FileManager.default.removeItem(at: book) }

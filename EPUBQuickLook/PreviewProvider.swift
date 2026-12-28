@@ -35,6 +35,8 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
     private var navigation: WKNavigation?
     private var completion: ((Error?) -> Void)?
     private var preparationStartedAt: TimeInterval = 0
+    private static let readingSize = NSSize(width: 900, height: 1_100)
+    private static let messageSize = NSSize(width: 560, height: 280)
 
     override func loadView() {
         let configuration = WKWebViewConfiguration()
@@ -44,7 +46,7 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         webView.navigationDelegate = self
         webView.isHidden = true
         // Quick Look hosts this view remotely and can use its initial frame.
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 1_100))
+        let root = NSView(frame: NSRect(origin: .zero, size: Self.readingSize))
         root.autoresizingMask = [.width, .height]
         contentsButton.title = "Contents"
         contentsButton.bezelStyle = .rounded
@@ -81,7 +83,7 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
             status.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, multiplier: 0.85)
         ])
         view = root
-        preferredContentSize = NSSize(width: 900, height: 1_100)
+        preferredContentSize = Self.readingSize
     }
 
     func preparePreviewOfFile(at url: URL, completionHandler: @escaping (Error?) -> Void) {
@@ -90,6 +92,8 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         let id = requestID
         preparationStartedAt = ProcessInfo.processInfo.systemUptime
         completion = completionHandler
+        preferredContentSize = Self.readingSize
+        contentsButton.isHidden = false
         webView.isHidden = true
         status.stringValue = "Preparing EPUB…"
         status.isHidden = false
@@ -281,7 +285,15 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
         preview = nil
         requestID = UUID()
         preparation?.cancel()
-        finish(error)
+        if error is EPUBParseError {
+            // Quick Look replaces this view with a generic icon when it receives
+            // an error, so report success to keep the reason on screen.
+            contentsButton.isHidden = true
+            preferredContentSize = Self.messageSize
+            finish(nil)
+        } else {
+            finish(error)
+        }
     }
 
     private func cancelCurrent() {

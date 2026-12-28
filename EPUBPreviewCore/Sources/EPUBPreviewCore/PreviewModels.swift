@@ -25,7 +25,7 @@ public enum EPUBParseError: Error, LocalizedError, Sendable, Equatable {
         switch self {
         case .packageNotFound: return "The book does not contain a readable EPUB package."
         case .malformedPackage: return "The book's package or reading order is invalid."
-        case .malformedChapter: return "A chapter in this book could not be read."
+        case .malformedChapter: return "This book could not be read. Its chapters may be missing or damaged."
         case .unsafePath: return "The book refers to a file outside its EPUB package."
         case .invalidArchive: return "The EPUB archive is damaged or contains unsupported file entries."
         case .encrypted: return "This book contains encrypted chapters. Open it in its authorized reading app."
