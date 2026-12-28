@@ -118,7 +118,7 @@ final class PreviewProvider: NSViewController, @preconcurrency QLPreviewingContr
                      {"trigger":{"url-filter":"^wss?://"},"action":{"type":"block"}}]
                     """) else { throw EPUBParseError.malformedChapter }
                 guard let self, self.requestID == id, !Task.isCancelled else { prepared.cleanup(); return }
-                self.log.info("Prepared \(prepared.chapterCount, privacy: .public) chapters in \(prepared.metrics.totalSeconds, privacy: .public)s")
+                self.log.info("Prepared \(prepared.chapterCount, privacy: .public) chapters (\(prepared.unreadableChapterCount, privacy: .public) unreadable) in \(prepared.metrics.totalSeconds, privacy: .public)s")
                 self.webView.configuration.userContentController.removeAllContentRuleLists()
                 self.webView.configuration.userContentController.add(rules)
                 self.preview = prepared

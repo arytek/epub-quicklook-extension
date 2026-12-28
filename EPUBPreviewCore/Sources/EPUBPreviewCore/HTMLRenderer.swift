@@ -8,65 +8,35 @@ enum HTMLRenderer {
         let title: String
     }
 
-    static func render(_ package: EPUBPackage, budget: PreviewBudget) throws -> String {
+    static func render(_ package: EPUBPackage, budget: PreviewBudget) throws -> (html: String, unreadableChapters: Int) {
         let resolver = ResourceResolver(root: package.extractionRoot)
         let images = ImageResources(resolver: resolver, budget: budget)
         var documents: [ChapterDocument] = []
         var anchors: [String: String] = [:]
         var sourceBytes = 0
+        var unreadableChapters = 0
         for (index, chapter) in package.chapters.enumerated() {
-            documents.append(try autoreleasepool {
+            try autoreleasepool {
                 try budget.check()
                 let source = try resolver.contained(chapter.url)
-                let data = try readBounded(source, maximumBytes: budget.limits.maximumChapterBytes, budget: budget)
-                guard data.count <= budget.limits.maximumHTMLBytes - sourceBytes else { throw EPUBParseError.tooLarge }
-                sourceBytes += data.count
-                try rejectEntityDeclarations(in: data)
-                let document = try chapterDocument(data)
-                let body: XMLElement
-                if document.rootElement()?.localName?.lowercased() == "svg", let svg = document.rootElement() {
-                    body = XMLElement(name: "body")
-                    body.addChild(svg.copy() as! XMLElement)
-                } else {
-                    guard let found = try document.nodes(forXPath: "//*[local-name()='body']").first as? XMLElement else {
-                        throw EPUBParseError.malformedChapter
-                    }
-                    body = found
-                    // HTML-root language/direction normally apply to the body.
-                    // Preserve that inheritance when replacing it with a section.
-                    if let root = document.rootElement() {
-                        if body.attribute(forName: "dir") == nil, let direction = root.attribute(forName: "dir")?.stringValue {
-                            body.addAttribute(XMLNode.attribute(withName: "dir", stringValue: direction) as! XMLNode)
-                        }
-                        if body.attribute(forName: "lang") == nil, body.attribute(forName: "xml:lang") == nil,
-                           let language = root.attribute(forName: "lang")?.stringValue ?? root.attribute(forName: "xml:lang")?.stringValue {
-                            body.addAttribute(XMLNode.attribute(withName: "lang", stringValue: language) as! XMLNode)
-                        }
-                    }
-                }
                 let section = "ch\(index)"
                 if anchors[source.path] == nil { anchors[source.path] = section }
-                var ordinal = 0
-                var heading: String?
-                try visit(body, budget: budget) { element in
-                    if heading == nil, ["h1", "h2"].contains(element.localName?.lowercased() ?? "") {
-                        heading = BookInformation.label(element.stringValue).map { String($0.prefix(160)) }
-                    }
-                    let identifiers = [element.attribute(forName: "id")?.stringValue,
-                                       element.attribute(forName: "name")?.stringValue].compactMap { $0 }
-                    guard !identifiers.isEmpty else { return }
-                    let id = "\(section)-a\(ordinal)"
-                    ordinal += 1
-                    for original in identifiers where anchors[source.path + "#" + original] == nil {
-                        anchors[source.path + "#" + original] = id
-                    }
-                    element.removeAttribute(forName: "id")
-                    element.removeAttribute(forName: "name")
-                    element.addAttribute(XMLNode.attribute(withName: "id", stringValue: id) as! XMLNode)
+                do {
+                    let loaded = try loadChapter(source, index: index, sectionID: section, sourceBytes: &sourceBytes, budget: budget)
+                    documents.append(loaded.document)
+                    // Added only after the whole chapter was read, so links never
+                    // point into a chapter that was replaced by a note.
+                    anchors.merge(loaded.anchors) { existing, _ in existing }
+                } catch where isChapterDamage(error) {
+                    // One bad chapter should not hide the rest of the book.
+                    unreadableChapters += 1
+                    let body = XMLElement(name: "body")
+                    body.addChild(XMLElement(name: "p", stringValue: unreadableChapterNote))
+                    documents.append(ChapterDocument(source: source, body: body, sectionID: section, title: "Chapter \(index + 1)"))
                 }
-                return ChapterDocument(source: source, body: body, sectionID: section, title: heading ?? "Chapter \(index + 1)")
-            })
+            }
         }
+        guard unreadableChapters < documents.count else { throw EPUBParseError.malformedChapter }
 
         var sections: [String] = []
         var outputBytes = 0
@@ -108,7 +78,69 @@ enum HTMLRenderer {
         """
         guard html.utf8.count <= budget.limits.maximumHTMLBytes else { throw EPUBParseError.tooLarge }
         try budget.check()
-        return html
+        return (html, unreadableChapters)
+    }
+
+    private static let unreadableChapterNote = "This chapter is missing or damaged and can’t be shown."
+
+    /// Unsafe paths, encryption, size and time limits, and cancellation still stop
+    /// the preview. Only unreadable content inside a single chapter is recoverable.
+    private static func isChapterDamage(_ error: Error) -> Bool {
+        switch error as? EPUBParseError {
+        case .malformedChapter, .malformedPackage: return true
+        case nil: return !(error is CancellationError)
+        default: return false
+        }
+    }
+
+    private static func loadChapter(_ source: URL, index: Int, sectionID: String, sourceBytes: inout Int,
+                                    budget: PreviewBudget) throws -> (document: ChapterDocument, anchors: [String: String]) {
+        let data = try readBounded(source, maximumBytes: budget.limits.maximumChapterBytes, budget: budget)
+        guard data.count <= budget.limits.maximumHTMLBytes - sourceBytes else { throw EPUBParseError.tooLarge }
+        sourceBytes += data.count
+        try rejectEntityDeclarations(in: data)
+        let document = try chapterDocument(data)
+        let body: XMLElement
+        if document.rootElement()?.localName?.lowercased() == "svg", let svg = document.rootElement() {
+            body = XMLElement(name: "body")
+            body.addChild(svg.copy() as! XMLElement)
+        } else {
+            guard let found = try document.nodes(forXPath: "//*[local-name()='body']").first as? XMLElement else {
+                throw EPUBParseError.malformedChapter
+            }
+            body = found
+            // HTML-root language/direction normally apply to the body.
+            // Preserve that inheritance when replacing it with a section.
+            if let root = document.rootElement() {
+                if body.attribute(forName: "dir") == nil, let direction = root.attribute(forName: "dir")?.stringValue {
+                    body.addAttribute(XMLNode.attribute(withName: "dir", stringValue: direction) as! XMLNode)
+                }
+                if body.attribute(forName: "lang") == nil, body.attribute(forName: "xml:lang") == nil,
+                   let language = root.attribute(forName: "lang")?.stringValue ?? root.attribute(forName: "xml:lang")?.stringValue {
+                    body.addAttribute(XMLNode.attribute(withName: "lang", stringValue: language) as! XMLNode)
+                }
+            }
+        }
+        var anchors: [String: String] = [:]
+        var ordinal = 0
+        var heading: String?
+        try visit(body, budget: budget) { element in
+            if heading == nil, ["h1", "h2"].contains(element.localName?.lowercased() ?? "") {
+                heading = BookInformation.label(element.stringValue).map { String($0.prefix(160)) }
+            }
+            let identifiers = [element.attribute(forName: "id")?.stringValue,
+                               element.attribute(forName: "name")?.stringValue].compactMap { $0 }
+            guard !identifiers.isEmpty else { return }
+            let id = "\(sectionID)-a\(ordinal)"
+            ordinal += 1
+            for original in identifiers where anchors[source.path + "#" + original] == nil {
+                anchors[source.path + "#" + original] = id
+            }
+            element.removeAttribute(forName: "id")
+            element.removeAttribute(forName: "name")
+            element.addAttribute(XMLNode.attribute(withName: "id", stringValue: id) as! XMLNode)
+        }
+        return (ChapterDocument(source: source, body: body, sectionID: sectionID, title: heading ?? "Chapter \(index + 1)"), anchors)
     }
 
     private static func bookHeader(_ package: EPUBPackage, images: ImageResources, budget: PreviewBudget) throws -> String {

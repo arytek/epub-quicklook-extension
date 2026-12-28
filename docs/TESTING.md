@@ -33,7 +33,8 @@ The checker reports chapter count, extracted text length, image references (incl
 - Build/run the host; place one persistent copy in Applications and enable its Quick Look extension.
 - In Finder press Space on a small book, an image-heavy book, and a long book. Check chapter ordering, covers/images, footnotes, tables, RTL, selection/copy, scrolling, and light/dark appearance.
 - Rapidly move between files and close/reopen Quick Look. Confirm no stale content, delayed wrong completion, or growing temporary directories.
-- Preview a damaged file and an encrypted fixture; confirm a clear error rather than blank or partial success.
+- Preview a damaged file and an encrypted fixture; confirm a clear error rather than a blank preview.
+- Preview a book with one missing chapter; confirm its place shows a short note and the other chapters still work.
 - Verify publisher scripts and remote resources remain disabled; confirm internal links work and external links do not leave the preview.
 - Search a phrase with inline formatting and Unicode text. Check current-match selection, visible scrolling, previous/next wrapping, no-match feedback, clearing, Return/Shift-Return, and reset when switching books or closing the preview.
 - Check VoiceOver focus/reading order and keyboard navigation.
