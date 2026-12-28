@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0704A"/><stop offset="1" stop-color="#B5321B"/></linearGradient>
+    <linearGradient id="leftPage" x1="0" x2="1"><stop offset=".7" stop-color="#FFF9EE"/><stop offset="1" stop-color="#F3DEC2"/></linearGradient>
+    <linearGradient id="rightPage" x1="0" x2="1"><stop offset="0" stop-color="#EFD2B0"/><stop offset=".3" stop-color="#FCEBD3"/></linearGradient>
+    <linearGradient id="keyTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFCF5"/><stop offset="1" stop-color="#FBEBD4"/></linearGradient>
+    <filter id="soft" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="15"/></filter>
+  </defs>
+  <rect x="100" y="112" width="824" height="824" rx="186" fill="#000" opacity=".28" filter="url(#soft)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#background)"/>
+  <g>
+    <g transform="translate(512 0) scale(1.08 1) translate(-512 0)">
+      <path d="M206 276 V566 C326 544 440 560 512 622 C584 560 698 544 818 566 V276 Z" fill="#6E1B0D"/>
+      <path d="M512 292 C446 236 338 226 250 250 V524 C338 500 446 510 512 566 Z" fill="#FFF9EE"/>
+      <path d="M512 292 C578 236 686 226 774 250 V524 C686 500 578 510 512 566 Z" fill="#F7D9B8"/>
+    </g>
+    <rect x="182" y="684" width="660" height="156" rx="50" fill="#D9B892"/>
+    <rect x="182" y="656" width="660" height="150" rx="50" fill="#FFF9EE"/>
+    <path d="M384 700 V758 H640 V700" fill="none" stroke="#A92A14" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
