@@ -31,7 +31,7 @@ A paid Apple Developer membership is **not required** to build and run locally. 
 1. Clone this repository:
    ```sh
    git clone https://github.com/arytek/epub-quicklook-extension.git
-   cd epub-quicklook-extension/EPUBQuickLookHost
+   cd epub-quicklook-extension
    ```
 2. Open `EPUBQuickLookHost.xcodeproj`. Allow Swift Package Manager to resolve dependencies.
 3. Choose the **EPUBQuickLookHost** scheme and **My Mac**, then build and run. Keep both targets set to **Sign to Run Locally**; no team is needed.
