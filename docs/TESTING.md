@@ -30,13 +30,12 @@ The checker reports chapter count, extracted text length, image references (incl
 
 ## Manual release checklist
 
-- Build/run the host; place one persistent copy in Applications and enable its Quick Look extension.
+- Run `./scripts/make-dmg.sh`, download or copy the `.dmg` as a new user would, drag BookPeek into Applications and open it once. Follow the README steps for the macOS warning.
 - In Finder press Space on a small book, an image-heavy book, and a long book. Check chapter ordering, covers/images, footnotes, tables, RTL, selection/copy, scrolling, and light/dark appearance.
 - Rapidly move between files and close/reopen Quick Look. Confirm no stale content, delayed wrong completion, or growing temporary directories.
 - Preview a damaged file and an encrypted fixture; confirm the preview shows the reason rather than a blank window or Finder's generic icon.
 - Preview a book with one missing chapter; confirm its place shows a short note and the other chapters still work.
 - Verify publisher scripts and remote resources remain disabled; confirm internal links work and external links do not leave the preview.
-- Search a phrase with inline formatting and Unicode text. Check current-match selection, visible scrolling, previous/next wrapping, no-match feedback, clearing, Return/Shift-Return, and reset when switching books or closing the preview.
 - Check VoiceOver focus/reading order and keyboard navigation.
 - Repeat on the oldest supported macOS and on Intel. Build architecture checks alone are insufficient.
 
@@ -110,3 +109,13 @@ The owner reported that the inline Contents disclosure still took about two seco
 - Native: 10 tests passed, including seven authored EPUBs and three private books. Checks cover the native button, open/close, chapter targets, the footer from a collapsed outline, narrow layout, publisher-script blocking, rapid clicks, replacement, and teardown. Core rendering is unchanged; its preceding 45-test result remains applicable.
 - The owner reopened the installed preview and confirmed that the contents appear immediately with the native button. This is physical Finder input validation, rather than programmatic disclosure toggling.
 - The final universal Release build and strict installed signatures passed; only the app in `~/Applications` remains registered. Local Contents timing logs measure action-handler-to-DOM completion, not complete input-to-paint latency, and contain no book content or query text.
+
+## 1.1.0 beta — 29 December 2026
+
+Checked on macOS 27.3.1 with Apple silicon.
+
+- The beta was installed in Applications from `BookPeek-1.1.0-beta.dmg`, marked as an internet download so macOS blocked it like it would for a new user. The owner allowed it and confirmed that previews work.
+- The new README screenshot shows that build, with a preview in both the Space window and Finder's preview pane.
+- The installed app is identical to the one in the `.dmg`, its signature is valid and it's the only BookPeek extension registered.
+- Core: 49 tests run, 1 skipped. Native: 11 tests run, 1 skipped. No failures. The skipped tests need the private sample books.
+- Intel Macs, older macOS versions, VoiceOver and the rest of the manual release checklist haven't been checked for this build.

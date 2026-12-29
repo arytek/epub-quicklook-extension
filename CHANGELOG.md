@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 beta — 2026-12-29
 
-- Rename the app to BookPeek, with new bundle IDs. macOS treats it as a new app, so delete any older copy named EPUBQuickLookHost and check that BookPeek is enabled in your Quick Look extension settings.
+- Add a `.dmg` download, so you no longer need Xcode to install the app.
+- Rename the app to BookPeek, with new bundle IDs. macOS treats it as a new app, so delete any older copy named EPUBQuickLookHost and open BookPeek once.
 - Add an app icon.
 - Show why a book can't be previewed instead of Finder's generic icon.
 - Keep previewing a book when a chapter is missing or damaged, with a short note in its place. Reading order entries that don't match a file are skipped.
@@ -30,7 +31,7 @@
 - Set the app and extension deployment targets to macOS 12, enable universal Release builds, and default to local ad-hoc signing without a development team.
 - Update ZIPFoundation to 0.9.20 and lock the resolved version.
 - Add parser/rendering regressions, WebKit lifecycle tests, a private-corpus checker, and macOS CI.
-- Correct the source installation instructions and clarify the lack of a published installer.
+- Correct the source installation instructions.
 
 ## 1.0.0 — 2025-08-28
 
